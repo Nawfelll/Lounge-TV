@@ -51,7 +51,7 @@ class UpdatePreferences @Inject constructor(
     }
 
     val autoInstallEnabled: Flow<Boolean> = dataStore.data.map { prefs ->
-        prefs[autoInstallEnabledKey] ?: false
+        prefs[autoInstallEnabledKey] ?: true
     }
 
     /** Release tag and APK path of the update already downloaded, if any, so it survives the app being closed. */

@@ -48,6 +48,41 @@ class AddonPreferences @Inject constructor(
     private val legacyUrlsKey = stringSetPreferencesKey("installed_addon_urls")
     private val userSetNamesKey = stringPreferencesKey("addon_user_set_names")
     private val addonEnabledStatesKey = stringPreferencesKey("installed_addon_enabled_states")
+    private val cloudKey = stringPreferencesKey("lounge_extension_revision_v1")
+
+    private fun extensionSnapshot(prefs:Preferences):com.nawflix.friend.ExtensionCopy {
+        val states=getCurrentEnabledStates(prefs)
+        val urls=getCurrentList(prefs).associateWith{states[canonicalizeUrl(it)] ?: states[it] ?: true}
+        return com.nawflix.friend.ExtensionCopy(urls,prefs[cloudKey])
+    }
+
+    private fun ownSlot():Int? {
+        val active=profileManager.activeProfile ?: return null
+        if(!active.isPrimary && active.usesPrimaryAddons)return null
+        return active.id.takeIf{it==profileManager.activeProfileId.value}
+    }
+    internal suspend fun cloudSnapshot(valid:()->Boolean):com.nawflix.friend.ExtensionCopy? {
+        val slot=ownSlot() ?: return null
+        if(!valid())return null
+        val copy=extensionSnapshot(store(slot).data.first())
+        return copy.takeIf{valid() && slot==ownSlot()}
+    }
+
+    internal suspend fun commitCloud(before:com.nawflix.friend.ExtensionCopy,after:com.nawflix.friend.ExtensionCopy,valid:()->Boolean):Boolean {
+        val slot=ownSlot() ?: return false
+        var committed=false
+        store(slot).edit { prefs->
+            if(!valid() || ownSlot()!=slot || extensionSnapshot(prefs)!=before)return@edit
+            val rows=after.urls.mapKeys{canonicalizeUrl(it.key)}
+            prefs[orderedUrlsKey]=gson.toJson(rows.keys.toList())
+            prefs[addonEnabledStatesKey]=gson.toJson(rows)
+            prefs.remove(legacyUrlsKey)
+            prefs[cloudKey]=checkNotNull(after.marker)
+            committed=true
+        }
+        return committed
+    }
+
     private val manifestSuffix = "/manifest.json"
 
     private fun canonicalizeUrl(url: String): String {

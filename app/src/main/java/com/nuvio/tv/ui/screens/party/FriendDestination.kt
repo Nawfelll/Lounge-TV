@@ -8,6 +8,7 @@ import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.core.party.PartyMedia
 import com.nuvio.tv.core.party.PartyRepository
 import java.io.File
+import kotlinx.coroutines.launch
 
 @Composable
 internal fun FriendsActivity(vm: PartyViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
@@ -22,6 +23,11 @@ internal fun FriendsActivity(vm: PartyViewModel = androidx.hilt.navigation.compo
             fun token(account:String):String?{
                 val file=File(context.noBackupFilesDir,com.nawflix.friend.friendStore(account))
                 return com.nawflix.friend.FriendAccess.read(file.takeIf{it.isFile}?.readText())?.token
+            }
+            launch {
+                com.nawflix.friend.syncExtensions(vm.party::duoProfile,::token,
+                    {key,valid->com.nawflix.friend.FriendClient(com.nawflix.friend.friendDomain,key,valid,vm.party)},
+                    shelf.addons::cloudSnapshot,shelf.addons::commitCloud)
             }
             com.nawflix.friend.syncPlaylists(vm.party::duoProfile,::token,
                 {key,valid->com.nawflix.friend.FriendClient(com.nawflix.friend.friendDomain,key,valid,vm.party)},
