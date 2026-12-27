@@ -106,7 +106,7 @@ private val TilesAhead = LazyLayoutCacheWindow(ahead = 350.dp, behind = 350.dp)
 private val PrimaryButtonShape = RoundedCornerShape(12.dp)
 
 /**
- * Home: a full screen billboard for the weekly selection, titled shelves floating directly on the
+ * Home: a full screen billboard for the active profile, titled shelves floating directly on the
  * page (no panels), the hero fading out and the page dimming as soon as focus goes down into the shelves.
  * Everything animated here is read in the draw phase, so scrolling never recomposes the hero.
  */
@@ -123,11 +123,16 @@ internal fun CinemaHomeContent(
     onLibrary: (MetaPreview) -> Unit
 ) {
     val potato = NawflixPerformance.potato
-    // "Salle noire": one film of the weekly selection at a time, full screen. Left/right past the buttons changes it.
+    // "Salle noire": one title at a time, full screen. Left/right past the buttons changes it.
     // Once something was watched, only recommendations: billboard and shelves.
     val recommendations: RecommendationsViewModel = hiltViewModel()
     val recommended by recommendations.home.collectAsState()
-    val selection = recommended?.hero?.takeIf { it.isNotEmpty() } ?: weeklyMovieSelection
+    val selection = remember(recommended, state.catalogRows) {
+        recommended?.hero?.takeIf { it.isNotEmpty() }
+            ?: state.catalogRows.asSequence().flatMap { it.items.asSequence() }
+                .filter { !it.background.isNullOrBlank() }.distinctBy { it.id }.take(8).toList()
+                .ifEmpty { regeCineClubSelection }
+    }
     val count = selection.size
     val logos by recommendations.logos.collectAsState()
     LaunchedEffect(selection) { recommendations.loadLogos(selection) }
@@ -136,7 +141,7 @@ internal fun CinemaHomeContent(
     val catalogRows = remember(state.catalogRows, recommended, state.continueWatchingItems.isEmpty(), Glass.old) {
         val rows = recommended?.rows ?: state.catalogRows.filter { it.items.isNotEmpty() }
         // A short page: the rows that are always there count too.
-        val others = (if (state.continueWatchingItems.isEmpty()) 0 else 1) + (if (recommended == null) 2 else 0)
+        val others = (if (state.continueWatchingItems.isEmpty()) 0 else 1) + (if (recommended == null) 1 else 0)
         if (Glass.old) rows else rows.take(HOME_ROWS - others)
     }
     val extreme = NawflixPerformance.extreme
@@ -146,7 +151,7 @@ internal fun CinemaHomeContent(
     val resumeFirst = resumeItems.isNotEmpty()
     val firstRowState = rememberLazyListState(cacheWindow = TilesAhead)
     val firstShelfSize = if (resumeFirst) resumeItems.size
-        else recommended?.rows?.firstOrNull()?.items?.size?.coerceAtMost(rowLimit) ?: count
+        else catalogRows.firstOrNull()?.items?.size?.coerceAtMost(rowLimit) ?: 0
     val firstRequesters = remember(firstShelfSize) { List(firstShelfSize) { FocusRequester() } }
     var firstFocused by remember { mutableIntStateOf(0) }
     val heroEntry = remember { FocusRequester() }
@@ -164,6 +169,10 @@ internal fun CinemaHomeContent(
     }
     val focusFirstShelf: () -> Unit = {
         scope.launch {
+            if (firstRequesters.isEmpty()) {
+                listState.scrollToItem(1)
+                return@launch
+            }
             val index = firstFocused.coerceIn(0, firstRequesters.lastIndex)
             // Bring the shelf to the top: a clean second screen instead of a half-scrolled billboard.
             listState.scrollToItem(1)
@@ -340,32 +349,10 @@ internal fun CinemaHomeContent(
             item(key = "hero-spacer") { Spacer(Modifier.height(shelvesTop - TopBarHeight)) }
 
             appendContinueShelf()
-            if (recommended == null) shelf(
-                WEEKLY_KEY,
-                "Sélection de la semaine",
-                if (resumeFirst) null else firstRowState
-            ) {
-                itemsIndexed(weeklyMovieSelection, key = { _, item -> item.id }) { index, item ->
-                    CinemaTile(
-                        title = item.name,
-                        url = item.landscapePoster,
-                        progress = null,
-                        onClick = { leftFrom = WEEKLY_KEY + item.id; onDetail(item.id, item.apiType, item.sourceAddonBaseUrl.orEmpty()) },
-                        onFocus = { if (!resumeFirst) firstFocused = index },
-                        potato = potato,
-                        film = item,
-                        modifier = back(WEEKLY_KEY + item.id).stopAtEnds(index, count - 1)
-                            .onHold { onOptions(item, item.sourceAddonBaseUrl.orEmpty()) }.then(
-                            firstRequesters.getOrNull(index)?.takeIf { !resumeFirst }
-                                ?.let { firstShelfModifier(it, focusHero) } ?: Modifier
-                        )
-                    )
-                }
-            }
             catalogRows.forEachIndexed { rowIndex, row ->
                 val shelfKey = "${row.addonId}/${row.catalogId}/${row.apiType}"
                 // With recommendations and nothing to resume, their first row is the one under the billboard.
-                val leads = rowIndex == 0 && recommended != null && !resumeFirst
+                val leads = rowIndex == 0 && !resumeFirst
                 shelf(shelfKey, shelfTitle(row.catalogName, row.apiType), firstRowState.takeIf { leads }) {
                     itemsIndexed(row.items.take(rowLimit), key = { _, it -> it.id }) { index, item ->
                         CinemaTile(
@@ -444,7 +431,6 @@ internal fun CinemaHomeContent(
 private const val HOME_ROWS = 6
 private const val CONTINUE_KEY = "continue-watching"
 private const val HERO_KEY = "hero"
-private const val WEEKLY_KEY = "weekly-movies"
 private const val REGE_KEY = "rege-cine-club-films"
 
 /** Route Up explicitly so a horizontally scrolled shelf always returns to a visible hero button. */

@@ -1,5 +1,16 @@
 package com.nuvio.tv.ui.screens.home
 
+import android.content.Context
+import com.nawflix.friend.linkedHistory
+import com.nuvio.tv.core.party.PartyRepository
+import com.nuvio.tv.core.profile.ProfileManager
+import com.nuvio.tv.domain.repository.AddonRepository
+import com.nuvio.tv.domain.model.enabledAddons
+import dagger.hilt.android.qualifiers.ApplicationContext
+import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.currentCoroutineContext
+import kotlinx.coroutines.ensureActive
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.flow.first
@@ -43,6 +54,10 @@ data class RecommendedHome(
 /** Same rules as Nawflix Desktop. */
 @HiltViewModel
 class RecommendationsViewModel @Inject constructor(
+    @ApplicationContext context: Context,
+    profiles: ProfileManager,
+    party: PartyRepository,
+    addons: AddonRepository,
     watched: WatchedItemsPreferences,
     progress: WatchProgressRepository,
     private val store: PlaylistStore,
@@ -84,13 +99,6 @@ class RecommendationsViewModel @Inject constructor(
     /** Null while nothing was watched yet: the home page then keeps its usual rows. */
     val home: StateFlow<RecommendedHome?> = _home.asStateFlow()
 
-    private data class Seen(val type: String, val id: String, val name: String, val at: Long)
-
-    /** Films and series started, never recommended again, finished or not. */
-    private var started: Set<String> = emptySet()
-    private var episodes: Map<String, Set<Pair<Int, Int>>> = emptyMap()
-    private var wholeSeries: Set<String> = emptySet()
-
     private var reasons: Map<String, String> = emptyMap()
 
     /** Why a title of the home page is there, null if it is not a recommendation. */
@@ -108,38 +116,39 @@ class RecommendationsViewModel @Inject constructor(
         viewModelScope.launch { store.refuse(item.apiType + ":" + item.id) }
     }
 
+    private fun clearHome() {
+        reasons = emptyMap()
+        CinemaTrailers.films = emptyList()
+        _home.value = null
+    }
+
     init {
         viewModelScope.launch(Dispatchers.IO) {
-            combine(watched.allItems, progress.allProgress) { items, inProgress ->
-                started = inProgress.flatMap {
-                    listOf("${it.contentType}:${it.contentId}".lowercase(), it.name.lowercase())
-                }.toSet()
-                // What was liked: films seen to the end (a film dropped half way was not),
-                // series of which half a season was seen.
-                val liked = inProgress.filter { it.isCompleted() }
-                episodes = (
-                    items.mapNotNull { item -> item.season?.let { s -> item.episode?.let { e -> item.contentId to (s to e) } } } +
-                        liked.mapNotNull { entry ->
-                            entry.season?.let { s -> entry.episode?.let { e -> entry.contentId to (s to e) } }
+            profiles.activeProfileId.collectLatest { profile ->
+                clearHome()
+                val history = combine(
+                    watched.observeAllItems(profile), progress.allProgress,
+                    linkedHistory(context.noBackupFilesDir, party, profile)
+                ) { items, playback, desktop -> homeTaste(items, playback, desktop) }.distinctUntilChanged()
+                val sources = addons.getInstalledAddons().map { it.enabledAddons() }.distinctUntilChanged()
+                combine(history, sources) { taste, installed -> taste to installed }
+                    .collectLatest { (taste, installed) ->
+                        clearHome()
+                        if (taste.seen.isNotEmpty() && installed.isNotEmpty()) {
+                            // A cold TV can publish a profile before its add-ons have finished loading.
+                            for (wait in listOf(0L, 5000L, 30000L)) {
+                                delay(wait)
+                                try {
+                                    if (build(taste)) break
+                                } catch (e: CancellationException) {
+                                    throw e
+                                } catch (_: Exception) {
+                                    // A failing source must not end the profile observer.
+                                }
+                            }
                         }
-                    ).groupBy({ it.first }, { it.second }).mapValues { it.value.toSet() }
-                wholeSeries = items.filter { it.season == null && it.episode == null }.map { it.contentId }.toSet()
-                (
-                    items.map { Seen(it.contentType.lowercase(), it.contentId, it.title, it.watchedAt) } +
-                        liked.map { Seen(it.contentType.lowercase(), it.contentId, it.name, it.lastWatched) }
-                    )
-                    .filter { it.type == "movie" || it.type == "series" }
-                    .sortedByDescending { it.at }
-                    .distinctBy { it.type + ":" + it.id }
+                    }
             }
-                // A film going on only moves its date: the titles and the episodes are what matters.
-                .map { it to episodes.values.sumOf { seen -> seen.size } }
-                .distinctUntilChanged { old, new ->
-                    old.second == new.second && old.first.size == new.first.size &&
-                        old.first.take(5).map { it.id } == new.first.take(5).map { it.id }
-                }
-                .map { it.first }
-                .collectLatest(::build)
         }
     }
 
@@ -152,11 +161,8 @@ class RecommendationsViewModel @Inject constructor(
             .any { (season, videos) -> videos.count { (season to it.episode!!) in seen } * 2 >= videos.size }
     }
 
-    private suspend fun build(seen: List<Seen>) {
-        if (seen.isEmpty()) {
-            _home.value = null
-            return
-        }
+    private suspend fun build(history: HomeTaste): Boolean {
+        val (seen, episodes, wholeSeries, exclusions) = history
         // The latest titles, and a few older ones so that one evening does not decide everything.
         val read = seen.take(TITLES_READ / 2) + seen.drop(TITLES_READ / 2).shuffled().take(TITLES_READ / 2)
         val metas: List<Pair<Seen, Meta>> = coroutineScope {
@@ -165,22 +171,18 @@ class RecommendationsViewModel @Inject constructor(
             }.awaitAll().filterNotNull()
         }
         // Nothing could be read (no network): the usual rows stay.
-        if (metas.isEmpty()) return
+        if (metas.isEmpty()) return false
         val tasted = metas.filter { (title, meta) ->
             title.type == "movie" || title.id in wholeSeries || halfASeason(meta, episodes[title.id].orEmpty())
         }
-        if (tasted.isEmpty()) {
-            _home.value = null
-            return
-        }
-        val excluded = seen.flatMap { listOf("${it.type}:${it.id}".lowercase(), it.name.lowercase()) }.toSet() +
-            store.refused() + started
+        if (tasted.isEmpty()) return metas.size == read.size
+        val excluded = exclusions + store.refused()
 
         val rows = mutableListOf<CatalogRow>()
         val shown = mutableSetOf<String>()
         fun add(key: String, title: String, type: String, items: List<MetaPreview>) {
             val fresh = items.filter { it.id !in shown }.take(ROW)
-            if (fresh.size < 4) return
+            if (fresh.isEmpty()) return
             shown += fresh.map { it.id }
             rows += CatalogRow(
                 addonId = "reco",
@@ -198,7 +200,9 @@ class RecommendationsViewModel @Inject constructor(
 
         val pools = mutableMapOf<String, List<MetaPreview>>()
         for (type in listOf("movie", "series")) {
-            val own = tasted.filter { it.first.type == type }.ifEmpty { tasted }
+            val usable = tasted.filter { it.second.genres.isNotEmpty() }
+            if (usable.isEmpty()) return false
+            val own = usable.filter { it.first.type == type }.ifEmpty { usable }
             val taste = own.map { it.second.genres to 1.0 }
             val wanted = own.flatMap { it.second.genres }.groupingBy { it.lowercase() }.eachCount()
                 .entries.sortedByDescending { it.value }.take(4).map { it.key }
@@ -228,10 +232,13 @@ class RecommendationsViewModel @Inject constructor(
                 }
             }
         }
+        currentCoroutineContext().ensureActive()
         reasons = why
         CinemaTrailers.films = rows.flatMap { it.items }.filter { it.apiType == "movie" }.distinctBy { it.id }
         val hero = rows.take(2).flatMap { it.items.take(4) }.filter { !it.background.isNullOrBlank() }
-        _home.value = if (rows.isEmpty()) null else RecommendedHome(hero, rows)
+        if (rows.isEmpty()) return false
+        _home.value = RecommendedHome(hero.ifEmpty { rows.first().items.take(4) }, rows)
+        return true
     }
 
     private companion object {

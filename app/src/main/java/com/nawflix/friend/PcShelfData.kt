@@ -7,11 +7,12 @@ import java.io.ByteArrayInputStream
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal data class RemoteMovie(val name:String,val id:String,val type:String,val detail:String,val time:Long)
+internal data class RemoteMovie(val name:String,val id:String,val type:String,val detail:String,val time:Long,
+    val season:Int?=null, val episode:Int?=null, val finished:Boolean=false)
 internal class TvShelf(val library:List<RemoteMovie>,val watched:List<RemoteMovie>,val progress:List<RemoteMovie>,
-    val lists:JsonArray,val addons:List<String>)
+    val lists:JsonArray,val addons:List<String>,val refused:Set<String> = emptySet())
 
-private fun remoteMovie(row:JsonObject):RemoteMovie? {
+internal fun remoteMovie(row:JsonObject):RemoteMovie? {
     val name=row.str("name").ifBlank{row.str("title")}.take(180)
     val raw=row.str("id").ifBlank{row.str("parentMetaId")}
     val id=row.str("imdbId").takeIf{it.matches(Regex("tt[0-9]{5,12}"))} ?:raw
@@ -20,11 +21,15 @@ private fun remoteMovie(row:JsonObject):RemoteMovie? {
         !id.matches(Regex("[a-zA-Z0-9_.:-]{1,192}")))return null
     val season=row.str("seasonNumber").ifBlank{row.str("season")}.toIntOrNull()
     val episode=row.str("episodeNumber").ifBlank{row.str("episode")}.toIntOrNull()
-    val position=(row.str("lastPositionMs").toLongOrNull()?:0)/60000
+    val ms = row.str("lastPositionMs").toLongOrNull() ?: 0L
+    val duration = row.str("durationMs").toLongOrNull() ?: 0L
+    val finished = row.flag("isCompleted") || (row.str("progressPercent").toFloatOrNull() ?: 0f) >= 90f ||
+        (duration >= 121000L && ms.toDouble() / duration >= 0.9)
+    val position=ms/60000
     val label=listOfNotNull(if(season!=null && episode!=null)"S$season · E$episode" else null,
         if(position>0)"$position min" else null).joinToString(" · ")
     return RemoteMovie(name,id,type,label,listOf("lastUpdatedEpochMs","savedAtEpochMs","markedAtEpochMs")
-        .firstNotNullOfOrNull{row.str(it).toLongOrNull()}?:0L)
+        .firstNotNullOfOrNull{row.str(it).toLongOrNull()}?:0L,season,episode,finished)
 }
 
 // Decode the desktop snapshot one store at a time. Never install a Windows preferences file on TV.
@@ -55,7 +60,14 @@ internal fun decodeShelf(bytes:ByteArray,slot:Int):TvShelf{
                     val field=fields[r.nextName()]
                     if(field==null){r.skipValue();continue}
                     r.beginObject()
-                    while(r.hasNext())if(r.nextName()==field+"_"+slot)kept[field]=r.nextString() else r.skipValue()
+                    while(r.hasNext()) {
+                        val key=r.nextName()
+                        when {
+                            key==field+"_"+slot -> kept[field]=r.nextString()
+                            field=="playlists" && key=="extras_refused_"+slot -> kept["extras_refused"]=r.nextString()
+                            else -> r.skipValue()
+                        }
+                    }
                     r.endObject()
                 }
                 r.endObject()
@@ -80,11 +92,12 @@ internal fun decodeShelf(bytes:ByteArray,slot:Int):TvShelf{
     val addons=rows("installed_addon_urls").mapNotNull{(it as? JsonPrimitive)?.contentOrNull}.distinct().filter{
         runCatching{val uri=java.net.URI(it);uri.scheme=="https" && !uri.host.isNullOrBlank() && uri.userInfo==null && uri.fragment==null}.getOrDefault(false)
     }
-    return TvShelf(library,watched,progress,playlists,addons)
+    val refused=rows("extras_refused").mapNotNull{(it as? JsonPrimitive)?.contentOrNull?.lowercase()}.toSet()
+    return TvShelf(library,watched,progress,playlists,addons,refused)
 }
 
-internal suspend fun FriendClient.readShelf():TvShelf?=withContext(Dispatchers.IO){
-    val info=call("f-vault-info")
+internal suspend fun FriendClient.readShelf(known:JsonObject?=null):TvShelf?=withContext(Dispatchers.IO){
+    val info=known ?: call("f-vault-info")
     val head=info["head"] as? JsonObject?:return@withContext null
     val slot=info.str("slot").toInt()
     val version=head.str("version")

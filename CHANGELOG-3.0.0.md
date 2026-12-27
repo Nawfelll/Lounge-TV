@@ -124,10 +124,9 @@ La présence peut indiquer la page ouverte, le titre en cours, l’épisode, la 
 
 ### Windows x64
 
-- **[Première installation](https://github.com/Nawfelll/Lounge-Desktop/releases/download/v3.0.0/Lounge-Installation-3.0.0-Windows-x64.exe)** — Moka t’accueille, puis le bouton Installer Lounge démarre l’installation.
-- **[Mise à jour](https://github.com/Nawfelll/Lounge-Desktop/releases/download/v3.0.0/Lounge-MAJ-3.0.0-Windows-x64.exe)** — Si Lounge est ouvert, l’animation peut apparaître dans sa fenêtre avant la fermeture et la relance de l’application.
+**Téléchargements Windows suspendus.** Microsoft Defender a signalé l’installateur 3.0.0 comme cheval de Troie lors d’un téléchargement. Le diagnostic reste ouvert. Par précaution, les deux EXE ont été retirés. Ne lance ni l’installation ni la mise à jour. Laisse la protection active et ne restaure pas le fichier.
 
-Les deux fichiers contiennent la même application. Windows demande une autorisation avant l’installation. Les exécutables ne sont pas signés. Les anciens chemins Nawflix sont conservés pour retrouver les profils et les réglages existants. Windows peut indiquer **3.6.0** dans la liste des programmes installés. Ce numéro technique permet la mise à jour depuis les alphas privées 3.5.x. La version publique affichée dans Lounge est **3.0.0**.
+Si tu as déjà exécuté un de ces fichiers, lance une [analyse complète avec Sécurité Windows](https://support.microsoft.com/fr-fr/windows/security/threat-malware-protection/virus-and-threat-protection-in-the-windows-security-app) et consulte [l’historique de protection](https://support.microsoft.com/fr-fr/windows/security/windows-security/protection-history-in-the-windows-security-app).
 
 ### Android TV
 
