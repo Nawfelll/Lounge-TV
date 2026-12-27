@@ -151,6 +151,7 @@ private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
     SettingsCategory.LOUNGE -> SettingsSectionSpec(category, "Lounge", Icons.Default.Person, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.LOUNGE_SERVER -> SettingsSectionSpec(category, "Lounge Server", Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
     SettingsCategory.WATCH_PARTY -> SettingsSectionSpec(category, stringResource(R.string.party_title), Icons.Rounded.Groups, destination = SettingsSectionDestination.Inline)
     SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, stringResource(R.string.appearance_title), Icons.Default.Palette, destination = SettingsSectionDestination.Inline)
     SettingsCategory.LAYOUT -> SettingsSectionSpec(category, stringResource(R.string.settings_layout), Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
@@ -174,6 +175,7 @@ fun SettingsScreen(
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
     onNavigateToLoungeSettings: () -> Unit = {},
+    onServerTitle: (String,String) -> Unit = { _, _ -> },
     onNavigateToWatchParty: () -> Unit = {},
     profileViewModel: ProfileSettingsViewModel = hiltViewModel(),
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
@@ -211,6 +213,7 @@ fun SettingsScreen(
             SettingsCategory.EXPERIENCE to FocusRequester(),
             SettingsCategory.PROFILES to FocusRequester(),
             SettingsCategory.LOUNGE to FocusRequester(),
+            SettingsCategory.LOUNGE_SERVER to FocusRequester(),
             SettingsCategory.WATCH_PARTY to FocusRequester(),
             SettingsCategory.LAYOUT to FocusRequester(),
             SettingsCategory.CONTENT_DISCOVERY to FocusRequester(),
@@ -653,6 +656,7 @@ fun SettingsScreen(
                                 onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                                 onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
                                 onNavigateToLoungeSettings = onNavigateToLoungeSettings,
+                                onServerTitle = onServerTitle,
                         onNavigateToWatchParty = onNavigateToWatchParty
                             )
                         }
@@ -814,6 +818,7 @@ fun SettingsScreen(
                         onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                         onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
                         onNavigateToLoungeSettings = onNavigateToLoungeSettings,
+                        onServerTitle = onServerTitle,
                         onNavigateToWatchParty = onNavigateToWatchParty
                     )
                 }
@@ -845,6 +850,7 @@ private fun SettingsDetailPane(
     onNavigateToSupportersContributors: () -> Unit,
     onNavigateToLicensesAttributions: () -> Unit,
     onNavigateToLoungeSettings: () -> Unit,
+    onServerTitle: (String,String) -> Unit,
     onNavigateToWatchParty: () -> Unit
 ) {
     when (selectedCategory) {
@@ -863,6 +869,9 @@ private fun SettingsDetailPane(
             } else {
                 null
             }
+        )
+        SettingsCategory.LOUNGE_SERVER -> CinemaSettings(
+            if (allowDetailAutofocus) contentFocusRequesters.getValue(SettingsCategory.LOUNGE_SERVER) else null, onServerTitle
         )
         SettingsCategory.LOUNGE -> Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
             SettingsDetailHeader(title = "Lounge", subtitle = "Choisis ce que tes amis peuvent voir sur ce profil.")

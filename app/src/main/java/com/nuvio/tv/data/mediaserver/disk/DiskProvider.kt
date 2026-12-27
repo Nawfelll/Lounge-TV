@@ -144,6 +144,7 @@ class DiskProvider(
         val path = request.target.mediaSourceId ?: throw ServerException(ServerFailure.NOT_FOUND)
         // Only a file of the list, never a path made up by a link.
         if (session.index().files.none { it.path == path }) throw ServerException(ServerFailure.NOT_FOUND)
+        if (session.connection.remoteServerId == LOUNGE_DISK) return LoungeLink.media(path, request)
         val root = library.root(session.connection.remoteServerId) ?: throw ServerException(ServerFailure.UNREACHABLE)
         val file = File(root, path)
         if (!file.canRead()) throw ServerException(ServerFailure.NOT_FOUND)
@@ -201,6 +202,7 @@ class DiskProvider(
     }
 
     private fun ServerSession.index(): DiskIndex {
+        if (connection.remoteServerId == LOUNGE_DISK) return LoungeLink.index ?: throw ServerException(ServerFailure.UNREACHABLE)
         if (library.root(connection.remoteServerId) == null) throw ServerException(ServerFailure.UNREACHABLE)
         return library.index(connection.remoteServerId)
     }

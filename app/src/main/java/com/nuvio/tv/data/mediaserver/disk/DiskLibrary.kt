@@ -35,7 +35,7 @@ class DiskLibrary @Inject constructor(
     /** Where the disk is, or null when it is not plugged. */
     fun root(diskId: String): File? = roots[diskId]
 
-    fun index(diskId: String): DiskIndex = indexes[diskId] ?: synchronized(lock) {
+    fun index(diskId: String): DiskIndex = if (diskId == LOUNGE_DISK) LoungeLink.index ?: DiskIndex() else indexes[diskId] ?: synchronized(lock) {
         indexes.getOrPut(diskId) {
             runCatching { json.decodeFromString(DiskIndex.serializer(), store(diskId).readText()) }.getOrDefault(DiskIndex())
         }

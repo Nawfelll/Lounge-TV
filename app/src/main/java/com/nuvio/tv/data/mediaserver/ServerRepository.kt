@@ -75,9 +75,19 @@ class ServerRepository(
         return mutableState.value.enabledConnections
     }
 
+    internal val screenProfile get() = activeProfileId
+    internal fun attachCinema(online: Boolean) {
+        val key = com.nuvio.tv.data.mediaserver.disk.LOUNGE_DISK
+        mutableState.update { state ->
+            val ids = if (online) state.attachedDisks + key else state.attachedDisks - key
+            if (state.attachedDisks == ids) state else state.copy(attachedDisks = ids, revision = state.revision.nextIfLoaded())
+        }
+    }
+
     fun setAttachedDisks(diskIds: Set<String>) {
         mutableState.update { state ->
-            if (state.attachedDisks == diskIds) state else state.copy(attachedDisks = diskIds, revision = state.revision.nextIfLoaded())
+            val all = diskIds + state.attachedDisks.filter { it == com.nuvio.tv.data.mediaserver.disk.LOUNGE_DISK }
+            if (state.attachedDisks == all) state else state.copy(attachedDisks = all, revision = state.revision.nextIfLoaded())
         }
     }
 

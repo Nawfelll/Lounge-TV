@@ -102,6 +102,7 @@ class Disks @Inject constructor(
     val allowed: Boolean get() = DiskVolumes.allowed(context)
 
     fun start() {
+        LoungeLink.start(context, repository)
         if (!listening) {
             listening = true
             val filter = IntentFilter().apply {
@@ -244,6 +245,7 @@ class Disks @Inject constructor(
     }
 
     private fun read(diskId: String, retryMissed: Boolean) {
+        if (diskId == LOUNGE_DISK) return
         synchronized(readings) {
             if (readings[diskId]?.isActive == true) return
             readings[diskId] = scope.launch {

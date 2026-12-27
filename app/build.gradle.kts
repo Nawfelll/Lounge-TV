@@ -140,8 +140,8 @@ android {
         minSdk = 24
         targetSdk = 36
         // Must exceed the private test channel, whose last build was 1105.
-        versionCode = 1108
-        versionName = "3.0.2"
+        versionCode = 1109
+        versionName = "3.0.3"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
