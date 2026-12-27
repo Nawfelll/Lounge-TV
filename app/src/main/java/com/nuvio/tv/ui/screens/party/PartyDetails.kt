@@ -334,14 +334,6 @@ internal fun HostSettings(
             checked = party.hostOnly,
             onToggle = { onHostOnlyChange(!party.hostOnly) },
         )
-        SettingsToggleRow(
-            title = stringResource(R.string.party_share_title),
-            subtitle = stringResource(R.string.party_share_description),
-            checked = party.sharing,
-            onToggle = { onSharingChange(!party.sharing) },
-            expandSubtitleOnFocus = true,
-        )
-        if (party.sharing && sharingNote != null) SettingsNote(sharingNote)
     }
 }
 

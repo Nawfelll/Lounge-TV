@@ -49,7 +49,7 @@ import androidx.compose.foundation.selection.selectableGroup
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.Explore
+import androidx.compose.material.icons.rounded.Groups
 import androidx.compose.material.icons.filled.Home
 import androidx.compose.material.icons.filled.Search
 import androidx.compose.runtime.Composable
@@ -415,6 +415,9 @@ open class MainActivity : ComponentActivity() {
             var focusedSplashCacheKey by remember { mutableStateOf<String?>(null) }
             var focusedSplashTheme by remember { mutableStateOf<AppTheme?>(null) }
             var onboardingCompletedThisSession by remember { mutableStateOf(false) }
+            var legacySignIn by remember { mutableStateOf(false) }
+            var foyerOpened by rememberSaveable { mutableStateOf(false) }
+            val openLounge = com.nawflix.friend.OpenHousehold.pending
             var onboardingProfileSyncInProgress by remember { mutableStateOf(false) }
             val hasSeenAuthQrFlow = remember(appOnboardingDataStore) {
                 appOnboardingDataStore.hasSeenAuthQrOnFirstLaunch.map<Boolean, Boolean?> { it }
@@ -622,7 +625,6 @@ open class MainActivity : ComponentActivity() {
                 amoledSurfacesMode = mainUiPrefs.amoledSurfacesMode,
                 settingsUiStyle = mainUiPrefs.settingsUiStyle
             ) {
-                com.nuvio.tv.ui.components.PlaylistReceiverPrompt(playlistReceiver)
                 com.nuvio.tv.ui.components.DiskPrompt(
                     disks = disks,
                     enabled = hasSelectedProfileThisSession || (profiles.size == 1 && !activeProfileHasPin)
@@ -755,8 +757,32 @@ open class MainActivity : ComponentActivity() {
 
                     if (!surfaceContentReady) {
                         // Still loading auth state; nothing to show yet.
+                    } else if (authState is AuthState.SignedOut && !legacySignIn &&
+                        (openLounge || (!foyerOpened && (hasSeenAuthQrOnFirstLaunch == false ||
+                          java.io.File(context.noBackupFilesDir,com.nawflix.friend.homeFile).length()>0))) &&
+                        profilePinStates.values.none { it }) {
+                        startupDestination = StartupDestination.Setup
+                        com.nawflix.friend.LoungeWelcome(partyRepository,profileManager,
+                            skip = {
+                                com.nawflix.friend.OpenHousehold.pending=false
+                                foyerOpened=true
+                                onboardingCompletedThisSession=true
+                                lifecycleScope.launch { appOnboardingDataStore.setHasSeenAuthQrOnFirstLaunch(true) }
+                            },
+                            legacy = {
+                                com.nawflix.friend.OpenHousehold.pending=false
+                                legacySignIn=true
+                            },
+                            enter = {
+                                com.nawflix.friend.OpenHousehold.pending=false
+                                foyerOpened=true
+                                hasSelectedProfileThisSession=true
+                                splashTriggered=true
+                                onboardingCompletedThisSession=true
+                                lifecycleScope.launch { appOnboardingDataStore.setHasSeenAuthQrOnFirstLaunch(true) }
+                            })
                     } else if (
-                        hasSeenAuthQrOnFirstLaunch == false &&
+                        (hasSeenAuthQrOnFirstLaunch == false || legacySignIn) &&
                         authState !is AuthState.FullAccount &&
                         !onboardingCompletedThisSession
                     ) {
@@ -1067,14 +1093,12 @@ open class MainActivity : ComponentActivity() {
                             add(Screen.Library.route)
                             add(Screen.Playlists.route)
                             add(Screen.Settings.route)
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                add(Screen.Discover.route)
-                            }
+                            add(Screen.Friend.route)
                         }
                     }
 
                     val strNavHome = stringResource(R.string.nav_home)
-                    val strNavDiscover = stringResource(R.string.nav_discover)
+                    val strNavDiscover = "Lounge"
                     val strNavSearch = stringResource(R.string.nav_search)
                     val strNavLibrary = stringResource(R.string.nav_library)
                     val strNavSettings = stringResource(R.string.nav_settings)
@@ -1094,15 +1118,13 @@ open class MainActivity : ComponentActivity() {
                                     icon = Icons.Default.Home
                                 )
                             )
-                            if (discoverLocation == DiscoverLocation.IN_SIDEBAR) {
-                                add(
-                                    DrawerItem(
-                                        route = Screen.Discover.route,
-                                        label = strNavDiscover,
-                                        icon = Icons.Default.Explore
-                                    )
+                            add(
+                                DrawerItem(
+                                    route = Screen.Friend.route,
+                                    label = strNavDiscover,
+                                    icon = Icons.Rounded.Groups
                                 )
-                            }
+                            )
                             add(
                                 DrawerItem(
                                     route = Screen.Search.route,
@@ -1177,6 +1199,7 @@ open class MainActivity : ComponentActivity() {
                             focusedSplashCacheKey = null
                             focusedSplashTheme = null
                             hasSelectedProfileThisSession = false
+                            foyerOpened=false
                         }
                         Box(modifier = Modifier.fillMaxSize()) {
                             CompositionLocalProvider(LocalNavViewModelStoreOwner provides navViewModelStoreOwner) {
@@ -1235,7 +1258,7 @@ open class MainActivity : ComponentActivity() {
                     )
                     var introPlaying by remember { mutableStateOf(!com.nuvio.tv.core.perf.NawflixPerformance.extreme) }
                     LaunchedEffect(Unit) {
-                        delay(2_760L)
+                        delay(3_050L)
                         introPlaying = false
                     }
                     val animatedSplashAlpha by animateFloatAsState(
@@ -1366,7 +1389,6 @@ open class MainActivity : ComponentActivity() {
         // tracked; onActivityResult keeps it for a completion or dismisses it otherwise.
         externalPlaybackTracker.raiseAutoNextOverlayOnReturn()
         super.onStart()
-        playlistReceiver.start()
         disks.start()
         startupSyncService.startPeriodicSurfacePulls()
         androidTvChannelSyncService.onForegroundChanged(true)
@@ -1375,7 +1397,6 @@ open class MainActivity : ComponentActivity() {
     override fun onStop() {
         externalPlaybackTracker.onExternalPlayerCoveredApp()
         super.onStop()
-        playlistReceiver.stop()
         disks.stop()
         startupSyncService.stopPeriodicSurfacePulls()
         // App going to background (e.g. user returning to the launcher): reconcile the

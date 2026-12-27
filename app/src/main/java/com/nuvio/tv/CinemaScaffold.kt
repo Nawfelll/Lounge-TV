@@ -54,11 +54,10 @@ internal fun CinemaScaffold(
     currentRoute: String?,
     onExit: () -> Unit
 ) {
-    // Watching together stays in the settings.
-    val tabs = remember(Glass.old) {
-        listOfNotNull(
-            "Accueil" to "home", "Bibliothèque" to "library", "Playlists" to "playlists", "Recherche" to "search",
-            if (Glass.old) null else "Découvrir" to "discover",
+    val tabs = remember {
+        listOf(
+            "Accueil" to "home", "Lounge" to com.nuvio.tv.ui.navigation.Screen.Friend.route,
+            "Bibliothèque" to "library", "Playlists" to "playlists", "Recherche" to "search",
             "Réglages" to "settings"
         )
     }
@@ -155,7 +154,7 @@ internal fun CinemaScaffold(
                             focusedContainerColor = if (Glass.on) Color.Transparent else accent.copy(alpha = .18f),
                             focusedContentColor = Color.White),
                         shape = ButtonDefaults.shape(shape = TabShape),
-                        contentPadding = if (Glass.old) ButtonDefaults.ContentPadding else PaddingValues(horizontal = 13.dp, vertical = 6.dp),
+                        contentPadding = if (Glass.old) PaddingValues(horizontal = 10.dp, vertical = 7.dp) else PaddingValues(horizontal = 13.dp, vertical = 6.dp),
                         scale = ButtonDefaults.scale(scale = 1f, focusedScale = if (potato) 1f else 1.04f)) {
                         // The selected section follows the accent chosen in Appearance.
                         Box(Modifier.drawBehind {

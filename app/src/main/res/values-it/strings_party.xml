@@ -1,12 +1,12 @@
 <resources>
-    <string name="party_title">Watch party</string>
+    <string name="party_title">Lounge Together</string>
     <string name="party_settings_description">Unisciti agli amici con un codice party</string>
     <string name="party_start_title">Guarda insieme</string>
     <string name="party_start_description">Invita i tuoi amici. Ognuno riproduce dalle proprie sorgenti e resta sincronizzato.</string>
-    <string name="party_start_action">Avvia watch party</string>
-    <string name="party_sign_in_required">Accedi al tuo account Nuvio per usare le watch party.</string>
-    <string name="party_unavailable">Le watch party non sono disponibili al momento.</string>
-    <string name="party_experimental">Le watch party sono sperimentali e potrebbero non funzionare come previsto.</string>
+    <string name="party_start_action">Avvia Lounge Together</string>
+    <string name="party_sign_in_required">Sign in with Google in Lounge to join.</string>
+    <string name="party_unavailable">Le Lounge Together non sono disponibili al momento.</string>
+    <string name="party_experimental">Le Lounge Together sono sperimentali e potrebbero non funzionare come previsto.</string>
     <string name="party_code_label">Codice party</string>
     <string name="party_seats">%1$d di %2$d posti</string>
     <string name="party_host">Host</string>
@@ -22,7 +22,7 @@
     <string name="party_remove_message">Non potrà più unirsi a questa party.</string>
     <string name="party_leave">Esci dalla party</string>
     <string name="party_end">Termina per tutti</string>
-    <string name="party_end_title">Terminare la watch party?</string>
+    <string name="party_end_title">Terminare la Lounge Together?</string>
     <string name="party_end_message">Tutti verranno disconnessi dalla party.</string>
     <string name="party_now_watching">La party sta guardando %1$s</string>
     <string name="party_switch">Passa la party a %1$s</string>
@@ -33,20 +33,20 @@
     <string name="party_waiting_for">In attesa di %1$s</string>
     <string name="party_waiting">In attesa di tutti</string>
     <string name="party_reconnecting">Riconnessione</string>
-    <string name="party_member_joined">%1$s si è unito alla watch party</string>
-    <string name="party_member_left">%1$s ha lasciato la watch party</string>
-    <string name="party_removed">Sei stato rimosso dalla watch party</string>
-    <string name="party_ended">La watch party è terminata</string>
+    <string name="party_member_joined">%1$s si è unito alla Lounge Together</string>
+    <string name="party_member_left">%1$s ha lasciato la Lounge Together</string>
+    <string name="party_removed">Sei stato rimosso dalla Lounge Together</string>
+    <string name="party_ended">La Lounge Together è terminata</string>
     <string name="party_media_changed">Ora la party sta guardando %1$s</string>
-    <string name="party_join_title">Unisciti a una watch party</string>
+    <string name="party_join_title">Unisciti a una Lounge Together</string>
     <string name="party_join_description">Inserisci il codice di 6 caratteri condiviso dal tuo amico.</string>
     <string name="party_join_action">Unisciti</string>
-    <string name="party_error_not_found">Nessuna watch party trovata con questo codice.</string>
-    <string name="party_error_full">Questa watch party è al completo.</string>
-    <string name="party_error_removed">Non puoi unirti a questa watch party.</string>
-    <string name="party_error_ended">Questa watch party è terminata.</string>
+    <string name="party_error_not_found">Nessuna Lounge Together trovata con questo codice.</string>
+    <string name="party_error_full">Questa Lounge Together è al completo.</string>
+    <string name="party_error_removed">Non puoi unirti a questa Lounge Together.</string>
+    <string name="party_error_ended">Questa Lounge Together è terminata.</string>
     <string name="party_error_rate_limited">Troppi tentativi. Riprova tra qualche minuto.</string>
-    <string name="party_error_network">Impossibile raggiungere la watch party. Controlla la connessione.</string>
+    <string name="party_error_network">Impossibile raggiungere la Lounge Together. Controlla la connessione.</string>
     <string name="party_source">Sorgente della party</string>
     <string name="party_episode_format">S%1$d E%2$d</string>
     <string name="party_host_only_title">Solo io posso controllare la riproduzione</string>
@@ -72,6 +72,6 @@
     <string name="party_share_unavailable">Questo flusso non può essere condiviso.</string>
     <string name="party_shared_by">Condiviso da %1$s</string>
     <string name="party_invite_scan">Scansiona con un telefono per unirti</string>
-    <string name="party_invite_share">Oppure condividi il codice. Gli amici possono inserirlo in Watch party da qualsiasi app Nuvio.</string>
-    <string name="party_invite_qr">Codice QR di invito alla watch party</string>
+    <string name="party_invite_share">Oppure condividi il codice. Gli amici possono inserirlo in Lounge Together da qualsiasi app Lounge.</string>
+    <string name="party_invite_qr">Codice QR di invito alla Lounge Together</string>
 </resources>

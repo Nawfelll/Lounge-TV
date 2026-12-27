@@ -413,6 +413,11 @@ fun HomeScreen(
             }
         }
 
+        if (!showHomeLoader) {
+            Box(Modifier.align(Alignment.TopEnd).padding(top=78.dp,end=52.dp)) {
+                com.nawflix.friend.FriendReminder()
+            }
+        }
         if (showHomeLoader) {
             Box(
                 modifier = Modifier.fillMaxSize(),

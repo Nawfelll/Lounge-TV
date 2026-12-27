@@ -221,6 +221,12 @@ fun PlayerScreen(
     onChannelNext: (failed: Boolean) -> Unit = {}
 ) {
     val uiState by viewModel.uiState.collectAsState()
+    androidx.compose.runtime.DisposableEffect(uiState.title, uiState.isPlaying) {
+        val presence = com.nawflix.friend.FriendPresence
+        presence.playing.value = if (uiState.isPlaying) uiState.title else ""
+        onDispose { presence.playing.value = "" }
+    }
+    FriendViewing(viewModel,uiState)
     val playerBadges = rememberPlayerBadges(viewModel, uiState)
     val partyState by viewModel.party.state.collectAsState()
     val partyPlayback by viewModel.party.playback.collectAsState()
@@ -1741,6 +1747,11 @@ fun PlayerScreen(
             )
         }
 
+        if(partyAvailable && viewModel.canUseParty){
+            com.nawflix.friend.PlayerInviteNotice(
+                Modifier.align(Alignment.TopEnd).padding(top=28.dp,end=34.dp),
+                uiState.showPartyPanel || uiState.error!=null || uiState.showEpisodesPanel || uiState.showSourcesPanel)
+        }
         AnimatedVisibility(
             visible = uiState.showPlayerEngineSwitchInfo && uiState.error == null,
             enter = fadeIn(animationSpec = tween(NuvioMotion.tokens.durations.fast)),
@@ -3108,7 +3119,7 @@ private fun PlayerControlsOverlay(
                     if (onShowPartyPanel != null) {
                         ControlButton(
                             icon = Icons.Rounded.Groups,
-                            contentDescription = stringResource(R.string.party_title),
+                            contentDescription = "Lounge · Amis et séance",
                             onClick = onShowPartyPanel,
                             upFocusRequester = progressUpTarget,
                             onDownKey = onHideControls,
@@ -4612,4 +4623,18 @@ private fun PlayerBufferingIndicator(
             LoadingIndicator()
         }
     }
+}
+
+@Composable
+private fun FriendViewing(vm: PlayerViewModel, state: PlayerUiState) {
+    val timeline by vm.playbackTimeline.collectAsState()
+    com.nawflix.friend.TrackViewing(
+        state.contentName?.takeIf { it.isNotBlank() } ?: state.title,
+        state.currentSeason, state.currentEpisode,timeline.currentPosition,timeline.duration,
+        state.isPlaying,state.playbackEnded,!timeline.isLive && state.error==null,
+        state.currentEpisode==null && state.contentType.equals("movie",true),!vm.isChannel,
+        state.friendGenre, state.friendDirector,
+        credits=state.activeSkipInterval?.type?.let{it=="movie-credits" || it=="outro" || it=="ed"},
+        mediaId=vm.partyMedia.metaId
+    )
 }

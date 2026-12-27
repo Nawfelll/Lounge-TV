@@ -23,7 +23,7 @@ import java.util.UUID
 import javax.inject.Inject
 import javax.inject.Singleton
 
-/** Playlists of the active profile, kept on this device only. */
+/** Local-first playlists of the active profile. */
 @Singleton
 @OptIn(ExperimentalCoroutinesApi::class)
 class PlaylistStore @Inject constructor(
@@ -50,6 +50,26 @@ class PlaylistStore @Inject constructor(
         )
     }
 
+    internal suspend fun snapshot(valid:()->Boolean):com.nawflix.friend.ListCopy{
+        val target=store()
+        check(valid())
+        val data=target.data.first()
+        check(valid())
+        return com.nawflix.friend.ListCopy(data[PLAYLISTS]?:"[]",data[MIRROR])
+    }
+    internal suspend fun commitMirror(old:com.nawflix.friend.ListCopy,next:com.nawflix.friend.ListCopy,valid:()->Boolean):Boolean{
+        val target=store()
+        var saved=false
+        target.edit{p->
+            if(valid() && (p[PLAYLISTS]?:"[]")==old.raw && p[MIRROR]==old.marker){
+                checkNotNull(playlistsAdapter.fromJson(next.raw))
+                p[PLAYLISTS]=next.raw
+                p[MIRROR]=checkNotNull(next.marker)
+                saved=true
+            }
+        }
+        return saved
+    }
     private fun store() = factory.get(profileManager.activeProfileId.value, FEATURE)
 
     val playlists: Flow<List<Playlist>> = profileManager.activeProfileId
@@ -138,6 +158,18 @@ class PlaylistStore @Inject constructor(
         return true
     }
 
+    /** A cloud copy may predate edits on the TV. Never replace a local playlist. */
+    internal suspend fun receiveNew(json:String):Int{
+        val sent=requireNotNull(playlistsAdapter.fromJson(json))
+        var count=0
+        edit{existing->
+            val arrived=existing.mergedWith(sent).drop(existing.size)
+            count=arrived.size
+            existing+arrived
+        }
+        return count
+    }
+
     suspend fun recordWatched(titleKey: String, episodeKey: String, at: Long = System.currentTimeMillis()) {
         store().edit { preferences ->
             val history = readHistory(preferences[HISTORY])
@@ -169,6 +201,7 @@ class PlaylistStore @Inject constructor(
 
     private companion object {
         const val FEATURE = "playlists"
+        val MIRROR=stringPreferencesKey("cloud_marker")
         val PLAYLISTS: Preferences.Key<String> = stringPreferencesKey("playlists")
         val UNREADABLE: Preferences.Key<String> = stringPreferencesKey("playlists_unreadable")
         val HISTORY: Preferences.Key<String> = stringPreferencesKey("watched")

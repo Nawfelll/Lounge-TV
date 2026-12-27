@@ -77,6 +77,8 @@ data class PlayerUiState(
     val backdrop: String? = null,
     val logo: String? = null,
     val description: String? = null,
+    val friendGenre: String? = null,
+    val friendDirector: String? = null,
     val castMembers: List<MetaCastMember> = emptyList(),
     val showControls: Boolean = true,
     val showSeekOverlay: Boolean = false,

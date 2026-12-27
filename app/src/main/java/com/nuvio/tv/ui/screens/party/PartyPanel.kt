@@ -85,15 +85,22 @@ fun PartyPanel(
             .background(NuvioTheme.colors.BackgroundElevated),
     ) {
         Column(modifier = Modifier.padding(NuvioTheme.spacing.xl)) {
+            var loungeOpen by androidx.compose.runtime.remember { androidx.compose.runtime.mutableStateOf(false) }
+            androidx.activity.compose.BackHandler(enabled=loungeOpen){loungeOpen=false}
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically,
             ) {
                 Text(
-                    text = stringResource(R.string.party_title),
+                    text = if(loungeOpen)"Mes amis" else "Lounge",
                     style = MaterialTheme.typography.headlineSmall,
                     color = NuvioTheme.colors.TextPrimary,
+                )
+                DialogButton(
+                    text = if(loungeOpen)"Retour" else "Amis",
+                    onClick = { loungeOpen=!loungeOpen },
+                    isPrimary = false,
                 )
                 DialogButton(
                     text = stringResource(R.string.action_close),
@@ -102,7 +109,10 @@ fun PartyPanel(
                 )
             }
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.lg))
-            AnimatedContent(
+            if(loungeOpen){
+                com.nawflix.friend.PlayerFriends(state.party?.takeIf{it.isHost && it.connected}?.code.orEmpty(),
+                    state.party==null,canStart && isSupported && !state.busy,onStart){loungeOpen=false}
+            }else AnimatedContent(
                 targetState = state.party,
                 contentKey = { it != null },
                 transitionSpec = { fadeIn(tween(220)) togetherWith fadeOut(tween(150)) },

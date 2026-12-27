@@ -1,8 +1,5 @@
 package com.nuvio.tv.core.party
 
-import io.github.jan.supabase.postgrest.Postgrest
-import io.github.jan.supabase.postgrest.exception.PostgrestRestException
-import io.github.jan.supabase.postgrest.rpc
 import kotlinx.serialization.json.Json
 import kotlinx.serialization.json.JsonNull
 import kotlinx.serialization.json.JsonObject
@@ -24,7 +21,6 @@ internal data class PartyIdentity(
 
 @Singleton
 class PartyApi @Inject constructor(
-    private val postgrest: Postgrest,
 ) {
     internal suspend fun create(identity: PartyIdentity, media: PartyMedia, playback: PartyPlayback?): PartySnapshot =
         callWithProfile("watch_party_create", identity.profileIndex, buildJsonObject {
@@ -40,7 +36,7 @@ class PartyApi @Inject constructor(
         })
 
     internal suspend fun preview(code: String): PartyPreview {
-        val body = postgrest.rpc("watch_party_preview", buildJsonObject { put("p_code", code) }).data
+        val body = Together.request("watch_party_preview", buildJsonObject { put("p_code", code) })
         return json.decodeFromString(PartyPreview.serializer(), body)
     }
 
@@ -84,26 +80,12 @@ class PartyApi @Inject constructor(
             put("p_member_id", memberId)
         })
 
-    internal suspend fun clock(): Long =
-        postgrest.rpc("watch_party_clock").data.trim().toLong()
-
-    internal suspend fun enabled(): Boolean =
-        postgrest.rpc("watch_party_enabled").data.trim().toBooleanStrict()
-
-    private suspend fun call(function: String, params: JsonObject): PartySnapshot {
-        val body = postgrest.rpc(function, params).data
-        return json.decodeFromString(PartySnapshot.serializer(), body)
-    }
-
-    private suspend fun callWithProfile(function: String, profileIndex: Int?, params: JsonObject): PartySnapshot {
-        if (profileIndex == null) return call(function, params)
-        return try {
-            call(function, JsonObject(params + ("p_profile_index" to JsonPrimitive(profileIndex))))
-        } catch (error: PostgrestRestException) {
-            if (error.code != MISSING_FUNCTION) throw error
-            call(function, params)
-        }
-    }
+    internal suspend fun clock():Long = Together.request("clock").trim().toLong()
+    internal suspend fun enabled():Boolean = true
+    private suspend fun call(function:String,params:JsonObject):PartySnapshot =
+        json.decodeFromString(PartySnapshot.serializer(),Together.request(function,params))
+    private suspend fun callWithProfile(function:String,profileIndex:Int?,params:JsonObject) =
+        call(function,params)
 
     private fun JsonObjectBuilder.putIdentity(identity: PartyIdentity) {
         put("p_device_id", identity.deviceId)
@@ -113,7 +95,7 @@ class PartyApi @Inject constructor(
     }
 
     companion object {
-        private const val MISSING_FUNCTION = "PGRST202"
+    
 
         val json = Json {
             ignoreUnknownKeys = true

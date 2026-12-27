@@ -125,8 +125,11 @@ val releaseKeyPasswordValue = env("NUVIO_RELEASE_KEY_PASSWORD")
 val releaseStorePasswordValue = env("NUVIO_RELEASE_STORE_PASSWORD")
     ?: localProperties.getProperty("NUVIO_RELEASE_STORE_PASSWORD", "815787")
 
+val duoAlpha = providers.gradleProperty("nawflix.duoAlpha").orNull == "true"
+
 android {
     namespace = "com.nuvio.tv"
+    if (duoAlpha) sourceSets.getByName("debug").res.setSrcDirs(listOf("src/duoAlpha/res"))
     compileSdk = 36
     ndkVersion = "29.0.14206865"
 
@@ -136,8 +139,9 @@ android {
         ndk { abiFilters += listOf("armeabi-v7a", "arm64-v8a") }
         minSdk = 24
         targetSdk = 36
-        versionCode = 1096
-        versionName = "2.2.1"
+        // Must exceed the private test channel, whose last build was 1105.
+        versionCode = 1106
+        versionName = "3.0.0"
 
         buildConfigField("String", "PARENTAL_GUIDE_API_URL", "\"${localProperties.getProperty("PARENTAL_GUIDE_API_URL", "")}\"")
         buildConfigField("String", "INTRODB_API_URL", "\"${localProperties.getProperty("INTRODB_API_URL", "")}\"")
@@ -187,7 +191,7 @@ android {
         create("full") {
             dimension = "distribution"
             buildConfigField("boolean", "FEATURE_PLUGINS_ENABLED", "false")
-            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", "true")
+            buildConfigField("boolean", "FEATURE_IN_APP_UPDATES_ENABLED", (!duoAlpha).toString())
             buildConfigField("boolean", "FEATURE_IN_APP_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_TRAILERS_ENABLED", "true")
             buildConfigField("boolean", "FEATURE_EXTERNAL_PLAYBACK_KEEP_ALIVE_ENABLED", "true")
@@ -224,6 +228,7 @@ android {
 
     buildTypes {
         debug {
+            if (duoAlpha) applicationIdSuffix = ".duo"
             signingConfig = signingConfigs.getByName("debug")
             isDebuggable = parseBooleanProperty(providers.gradleProperty("debuggable").orNull)
             isMinifyEnabled = false
@@ -371,7 +376,7 @@ android {
 androidComponents {
     onVariants(selector().withBuildType("debug")) { variant ->
         val isPlaystore = variant.productFlavors.any { it.second == "playstore" }
-        variant.applicationId.set(if (isPlaystore) "fr.nawfel.cinema.playstore" else "fr.nawfel.cinema")
+        if (!duoAlpha) variant.applicationId.set(if (isPlaystore) "fr.nawfel.cinema.playstore" else "fr.nawfel.cinema")
     }
     // Only the full flavor ships the in-app updater.
     onVariants(selector().withFlavor("distribution" to "full")) { variant ->

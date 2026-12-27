@@ -1,5 +1,6 @@
 package com.nuvio.tv.ui.screens.library
 
+import androidx.compose.runtime.collectAsState
 import androidx.compose.foundation.background
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
@@ -97,6 +98,14 @@ internal fun LazyGridScope.libraryPlaylistContent(
     onDiscovery: (id: String, on: Boolean) -> Unit
 ) {
     if (open == null) {
+        item(key="playlist_cloud",span={GridItemSpan(maxLineSpan)}){
+            androidx.compose.runtime.DisposableEffect(Unit){
+                com.nawflix.friend.listPage.value=true
+                onDispose{com.nawflix.friend.listPage.value=false}
+            }
+            val status=com.nawflix.friend.cloudStatus.collectAsState().value
+            if(status.isNotBlank())Text(status,style=MaterialTheme.typography.bodyMedium,color=NuvioTheme.colors.TextSecondary)
+        }
         if (playlists.isEmpty()) {
             item(key = "playlist_hint", span = { GridItemSpan(maxLineSpan) }) {
                 Text(

@@ -52,90 +52,9 @@ private fun parse(data: String): Path = PathParser().parsePathString(data).toPat
 
 /** Static wordmark; give it a height, the width follows. */
 @Composable
-fun NawflixWordmark(modifier: Modifier = Modifier) {
-    val naw = remember { parse(NAW) }
-    val flix = remember { parse(FLIX) }
-    // The block follows the colour chosen in Appearance; its letters stay readable on it.
-    val accent = NuvioTheme.colors.Secondary
-    val onAccent = NuvioTheme.colors.OnSecondary
-    Canvas(modifier.aspectRatio(WIDTH / HEIGHT).semantics { contentDescription = "Nawflix" }) {
-        val k = minOf(size.width / WIDTH, size.height / HEIGHT)
-        withTransform({
-            translate((size.width - WIDTH * k) / 2f, (size.height - HEIGHT * k) / 2f)
-            scale(k, k, Offset.Zero)
-        }) {
-            translate(0f, BASELINE) { drawPath(naw, White) }
-            drawRoundRect(accent, Offset(BLOCK_X, 0f), Size(BLOCK_WIDTH, HEIGHT), CornerRadius(BLOCK_RADIUS))
-            translate(BLOCK_X + BLOCK_PADDING, BASELINE) { drawPath(flix, onAccent) }
-        }
-    }
-}
+fun NawflixWordmark(modifier: Modifier = Modifier) = LoungeWordmark(Color(0xfff8cfdf),modifier)
 
-/**
- * Startup motion "Ouverture": a bar of coloured light rises in the middle, opens into the block and pushes
- * "naw" into place. Time is only read while drawing, so the animation never recomposes.
- */
 @Composable
 fun NawflixIntro(accent: Color, onAccent: Color, modifier: Modifier = Modifier) {
-    val naw = remember { parse(NAW) }
-    val flix = remember { parse(FLIX) }
-    // Extreme potato mode: straight to the finished logo.
-    val time = remember { Animatable(if (NawflixPerformance.extreme) INTRO_SECONDS else 0f) }
-    LaunchedEffect(Unit) {
-        // Locked to the intro sound.
-        withContext(RealTimeMotion) {
-            time.animateTo(INTRO_SECONDS, tween((INTRO_SECONDS * 1000).toInt(), easing = LinearEasing))
-        }
-    }
-    Canvas(modifier.semantics { contentDescription = "Nawflix" }) {
-        drawRect(IntroBackground)
-        val k = size.width * .46f / WIDTH
-        withTransform({
-            translate((size.width - WIDTH * k) / 2f, (size.height - HEIGHT * k) / 2f)
-            scale(k, k, Offset.Zero)
-        }) { drawIntroFrame(time.value, naw, flix, accent, onAccent) }
-    }
+    if(NawflixPerformance.extreme) MokaOpening(3.05f,modifier) else MokaIntro(modifier)
 }
-
-private fun DrawScope.drawIntroFrame(t: Float, naw: Path, flix: Path, accent: Color, onAccent: Color) {
-    val rise = easeOut(segment(t, .05f, .5f))
-    if (rise <= 0f) return
-    val open = easeInOut(segment(t, .7f, 1.45f))
-    val slide = easeInOut(segment(t, .75f, 1.5f))
-
-    val center = WIDTH / 2f
-    val x = lerp(center - 3f, BLOCK_X, open)
-    val width = lerp(6f, BLOCK_WIDTH, open)
-    val height = HEIGHT * rise
-    val y = (HEIGHT - height) / 2f
-    val radius = CornerRadius(lerp(3f, BLOCK_RADIUS, open))
-
-    if (slide > 0f) {
-        clipRect(left = -WIDTH, top = -HEIGHT, right = x - 3f, bottom = HEIGHT * 2f) {
-            translate(lerp(center, 0f, slide), BASELINE) { drawPath(naw, White) }
-        }
-    }
-
-    // Cheap glow (no blur): a few widening translucent layers that vanish as the block opens.
-    val glow = 1f - open
-    if (glow > 0f) {
-        for (i in 1..3) {
-            val spread = i * 7f
-            drawRoundRect(
-                accent.copy(alpha = .13f * glow),
-                Offset(x - spread, y - spread),
-                Size(width + spread * 2f, height + spread * 2f),
-                CornerRadius(radius.x + spread)
-            )
-        }
-    }
-    drawRoundRect(accent, Offset(x, y), Size(width, height), radius)
-    clipRect(left = x, top = y, right = x + width, bottom = y + height) {
-        translate(BLOCK_X + BLOCK_PADDING, BASELINE) { drawPath(flix, onAccent) }
-    }
-}
-
-private fun segment(t: Float, from: Float, to: Float) = ((t - from) / (to - from)).coerceIn(0f, 1f)
-private fun lerp(a: Float, b: Float, f: Float) = a + (b - a) * f
-private fun easeOut(x: Float) = 1f - (1f - x).pow(3)
-private fun easeInOut(x: Float) = if (x < .5f) 4f * x * x * x else 1f - (-2f * x + 2f).pow(3) / 2f

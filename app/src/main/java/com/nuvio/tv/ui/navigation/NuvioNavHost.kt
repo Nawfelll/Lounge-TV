@@ -80,6 +80,7 @@ fun NuvioNavHost(
     startDestination: String = Screen.Home.route,
     hideBuiltInHeaders: Boolean = false
 ) {
+    com.nuvio.tv.ui.screens.party.FriendsActivity()
     PlaybackAvailabilityProvider {
         // The NavController keeps its back stack ViewModels in the store of the owner it is
         // composed under, so use the session store when MainActivity provides one.
@@ -1289,6 +1290,13 @@ private fun PlaybackNavHost(
             )
         }
 
+        composable(Screen.Friend.route) {
+            com.nuvio.tv.ui.screens.party.FriendDestination(
+                details = { id,type -> navController.navigate(Screen.Detail.createRoute(id,type)) },
+                watch = { code -> navController.navigate(Screen.WatchParty.createRoute(code)) },
+                settings = { navController.navigate(Screen.Settings.route) },
+            )
+        }
         composable(Screen.Discover.route) {
             DiscoverScreen(
                 showBuiltInHeader = !hideBuiltInHeaders,

@@ -257,6 +257,18 @@ class AuthManager @Inject constructor(
         }
     }
 
+    internal fun confirmNawflixAccount(owner: String, request: java.net.HttpURLConnection): Boolean {
+        if (currentUserId!=owner || serverConfiguration.isCustom ||
+            serverConfiguration.backendUrl.trimEnd('/')!="https://api.nuvio.tv" ||
+            request.url.toString()!="https://nawflix-duo.awflix--uo.workers.dev/v1/f-account" ||
+            request.instanceFollowRedirects) return false
+        val session = auth.currentSessionOrNull() ?: return false
+        if (session.user?.id!=owner || session.accessToken.isBlank()) return false
+        request.setRequestProperty("Authorization","Bearer "+session.accessToken)
+        request.setRequestProperty("apikey",serverConfiguration.publishableKey)
+        return true
+    }
+
     val isAuthenticated: Boolean
         get() = _authState.value is AuthState.FullAccount
 

@@ -1,4 +1,5 @@
 package com.nuvio.tv.core.party
+import kotlinx.coroutines.flow.collect
 
 import android.util.Log
 import com.nuvio.tv.core.auth.AuthManager
@@ -79,12 +80,9 @@ class PartyRepository @Inject constructor(
     private val _sharedStream = MutableStateFlow<PartyStream?>(null)
     val sharedStream: StateFlow<PartyStream?> = _sharedStream.asStateFlow()
 
-    private val _available = MutableStateFlow(serverConfiguration.capabilities.watchParty)
+    private val _available = MutableStateFlow(true)
     val available: StateFlow<Boolean> = _available.asStateFlow()
-
-    val canUse: StateFlow<Boolean> = combine(_available, authManager.authState) { available, auth ->
-        available && auth is AuthState.FullAccount
-    }.stateIn(scope, SharingStarted.Eagerly, false)
+    val canUse: StateFlow<Boolean> = Together.signedIn.asStateFlow()
 
     val profile: StateFlow<PartyProfile> = combine(profileManager.profiles, profileManager.activeProfileId) { profiles, activeId ->
         profiles.firstOrNull { it.id == activeId }
@@ -101,7 +99,7 @@ class PartyRepository @Inject constructor(
 
     private val storageUrl = "${serverConfiguration.backendUrl.trimEnd('/')}/storage/v1/object/"
 
-    private var channel: PartyChannel? = null
+    private var channel: TogetherChannel? = null
     private var sessionScope: CoroutineScope? = null
     private var sessionJob: Job? = null
     private var persistJob: Job? = null
@@ -114,24 +112,31 @@ class PartyRepository @Inject constructor(
 
     init {
         scope.launch {
-            authManager.authState.collect { auth ->
-                if (auth !is AuthState.FullAccount && auth !is AuthState.Loading && _state.value.party != null) {
-                    mutex.withLock { stopSession() }
-                }
+            var previous=Together.network.value
+            Together.network.collect { client ->
+                if(previous!==client && _state.value.party!=null)mutex.withLock { stopSession() }
+                previous=client
             }
+        }
+    }
+
+    internal fun confirmNawflixAccount(owner: String, request: java.net.HttpURLConnection): Boolean =
+        authManager.confirmNawflixAccount(owner,request)
+
+    internal fun friendProfileName(): String = profileManager.activeProfile?.name.orEmpty()
+
+    internal fun duoProfile(): String? {
+        val profile = profileManager.activeProfile ?: return null
+        return when (val auth = authManager.authState.value) {
+            is AuthState.FullAccount -> auth.userId + "|" + profile.id
+            AuthState.SignedOut -> "local|" + profile.id
+            AuthState.Loading -> null
         }
     }
 
     fun nowMs(): Long = clock.nowMs()
 
-    fun refreshAvailability() {
-        scope.launch {
-            if (!serverConfiguration.capabilities.watchParty) return@launch
-            val enabled = runRemote { api.enabled() } ?: return@launch
-            _available.value = enabled
-            if (!enabled) finish(PartyEvent.Ended)
-        }
-    }
+    fun refreshAvailability() { _available.value=true }
 
     suspend fun create(media: PartyMedia): PartyError? =
         start { identity -> api.create(identity, media, null) }
@@ -248,7 +253,7 @@ class PartyRepository @Inject constructor(
 
     private suspend fun start(request: suspend (PartyIdentity) -> PartySnapshot): PartyError? {
         if (!_available.value) return PartyError.Unavailable
-        if (authManager.authState.value !is AuthState.FullAccount) return PartyError.SignInRequired
+        if (!canUse.value) return PartyError.SignInRequired
         return withContext(dispatcher) {
             mutex.withLock {
                 _state.update { it.copy(busy = true) }
@@ -280,7 +285,7 @@ class PartyRepository @Inject constructor(
     private fun startSession(party: ActiveParty, playback: PartyPlayback?) {
         val job = SupervisorJob(scope.coroutineContext[Job])
         val session = CoroutineScope(dispatcher + job)
-        val partyChannel = PartyChannel(realtime, party.id, party.memberId)
+        val partyChannel = TogetherChannel(party.id)
         sessionJob = job
         sessionScope = session
         channel = partyChannel
@@ -295,7 +300,6 @@ class PartyRepository @Inject constructor(
                 partyChannel.open(
                     scope = session,
                     onMessage = { event, payload -> session.launch { onMessage(event, payload) } },
-                    onPresence = { joins, leaves -> session.launch { onPresence(joins, leaves) } },
                     onConnected = { connected -> session.launch { onConnection(connected) } },
                 )
             }.onFailure { Log.w(TAG, "Watch party channel failed", it) }
@@ -339,9 +343,8 @@ class PartyRepository @Inject constructor(
         updateParty { it.copy(connected = true) }
         val party = _state.value.party ?: return
         val presence = encodePresence(ownPresence(party))
-        runCatching { channel?.track(presence) }
         runCatching { channel?.send("status", presence) }
-        _playback.value?.let { current -> runCatching { channel?.send("state", encodePlayback(current)) } }
+        refreshMembers(null)
         if (party.isHost && party.sharing) _sharedStream.value?.let { sendStream(it) }
         requestState(party)
     }
@@ -354,8 +357,7 @@ class PartyRepository @Inject constructor(
                 if (payload.string("member_id") == party.memberId) return
                 runCatching { channel?.send("status", encodePresence(ownPresence(party))) }
                 if (party.isHost && party.sharing) _sharedStream.value?.let { sendStream(it) }
-                val current = _playback.value ?: return
-                runCatching { channel?.send("state", encodePlayback(current)) }
+
             }
             "status" -> decode(payload, PartyPresence.serializer())?.let(::applyStatus)
             "control" -> {
@@ -387,21 +389,6 @@ class PartyRepository @Inject constructor(
                     ?.takeIf { isShareableStreamUrl(it.url) }
             }
         }
-    }
-
-    private fun onPresence(joins: Map<String, Presence>, leaves: Map<String, Presence>) {
-        val party = _state.value.party ?: return
-        val presence = party.presence.toMutableMap()
-        val left = leaves.keys.filter { it != party.memberId && it !in joins }
-        presence -= left.toSet()
-        joins.forEach { (key, value) ->
-            if (key == party.memberId || key in presence) return@forEach
-            val decoded = decode(value.state, PartyPresence.serializer()) ?: PartyPresence(memberId = key)
-            presence[key] = decoded.copy(memberId = key)
-            if (decoded.status == PartyMemberStatus.Ready) ignoredWaiting.remove(key)
-        }
-        updateParty { it.copy(presence = presence) }
-        if (left.isNotEmpty()) sessionScope?.launch { requestState(party) }
     }
 
     private suspend fun requestState(party: ActiveParty) {
@@ -455,7 +442,7 @@ class PartyRepository @Inject constructor(
                 rejoinOrFinish()
                 return
             }
-            "party_ended" -> {
+            "removed", "party_not_found", "party_ended" -> {
                 finish(PartyEvent.Ended)
                 return
             }
@@ -649,16 +636,7 @@ class PartyRepository @Inject constructor(
             null
         }
 
-    private suspend fun identity(): PartyIdentity {
-        val profile = profileManager.activeProfile
-        return PartyIdentity(
-            deviceId = deviceId(),
-            displayName = profile?.name?.trim()?.takeIf { it.isNotEmpty() }?.take(40) ?: DEFAULT_NAME,
-            avatarUrl = profile?.let { avatarRepository.shareableImageUrl(it) }?.takeIf { it.startsWith("https://") && it.length <= 512 },
-            avatarColor = profile?.avatarColorHex?.takeIf { COLOR_PATTERN.matches(it) },
-            profileIndex = profile?.id,
-        )
-    }
+    private suspend fun identity() = PartyIdentity(deviceId(),"Lounge",null,null,null)
 
     private fun deviceId(): String = syncClientIdentity.currentClientId()
 
@@ -701,13 +679,13 @@ class PartyRepository @Inject constructor(
             maxMembers = info.maxMembers,
             connected = false,
             hostOnly = info.hostOnly,
-            inviteLink = if (serverConfiguration.isCustom) "nuvio://party/${info.code}" else "https://nuvio.tv/party/${info.code}",
+            inviteLink = "https://nawflix-duo.awflix--uo.workers.dev/site/invitation#${info.code}",
         )
     }
 
     private companion object {
         const val TAG = "Party"
-        const val DEFAULT_NAME = "Nuvio"
+        const val DEFAULT_NAME = "Lounge"
         val COLOR_PATTERN = Regex("^#[0-9A-Fa-f]{6}$")
         val HEARTBEAT_INTERVAL = 2.minutes
         val PERSIST_DELAY = 1.5.seconds
