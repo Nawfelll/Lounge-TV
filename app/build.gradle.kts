@@ -183,7 +183,7 @@ android {
 
         // Nawflix releases only. These values are deliberately not inherited from Nuvio.
         buildConfigField("String", "GITHUB_OWNER", buildConfigString(localProperties.getProperty("NAWFLIX_UPDATE_GITHUB_OWNER", "")))
-        buildConfigField("String", "GITHUB_REPO", buildConfigString(localProperties.getProperty("NAWFLIX_UPDATE_GITHUB_REPO", "Nawflix-TV")))
+        buildConfigField("String", "GITHUB_REPO", buildConfigString(localProperties.getProperty("NAWFLIX_UPDATE_GITHUB_REPO", "Lounge-TV")))
     }
 
     flavorDimensions += "distribution"

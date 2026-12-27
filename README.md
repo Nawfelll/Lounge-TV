@@ -2,13 +2,13 @@
 
 <h1 align="center">Ton cinéma chez toi. Tes amis à une pause près.</h1>
 
-<p align="center"><a href="https://nawflix-duo.awflix--uo.workers.dev/site/">Découvrir Lounge</a>　·　<a href="CHANGELOG-3.0.0.md">Les nouveautés de la V3</a>　·　<a href="https://github.com/Nawfelll/Nawflix-Desktop">Version Windows</a></p>
+<p align="center"><a href="https://nawflix-duo.awflix--uo.workers.dev/site/">Découvrir Lounge</a>　·　<a href="CHANGELOG-3.0.0.md">Les nouveautés de la V3</a>　·　<a href="https://github.com/Nawfelll/Lounge-Desktop">Version Windows</a></p>
 
 **Nawflix devient Lounge.** Prépare une soirée avec tes amis, retrouve tes films sur grand écran et regarde le même épisode à distance avec Lounge Together. Une application libre et gratuite pour Android TV, développée par Nawfel.
 
 ## Installer sur ton téléviseur, ta box ou ton projecteur
 
-**[Télécharger Lounge 3.0.0 pour Android TV · APK ARM](https://github.com/Nawfelll/Nawflix-TV/releases/download/v3.0.0/Lounge-3.0.0-Android-TV.apk)**
+**[Télécharger Lounge 3.0.0 pour Android TV · APK ARM](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.0/Lounge-3.0.0-Android-TV.apk)**
 
 1. Place l’APK sur ton appareil Android TV, puis ouvre-le depuis le gestionnaire de fichiers.
 2. Confirme l’installation sur le téléviseur. Pour une mise à jour depuis Nawflix 2.2.1, conserve l’application existante.

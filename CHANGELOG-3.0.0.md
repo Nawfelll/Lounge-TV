@@ -12,7 +12,7 @@ Voici ce qui change depuis **Nawflix 2.2.0 sur PC** et **2.2.1 sur Android TV**.
 
 Le petit canapé s’appelle **Moka**. Tu le retrouveras à l’ouverture, sur les écrans de connexion et dans le salon. Sur Windows, il accompagne aussi l’installation et la mise à jour.
 
-Le nom Lounge s’affiche dans l’application, sur les raccourcis et sur la fiche de téléchargement. Les anciens noms de dépôt restent en place pour que tes liens continuent à fonctionner.
+Le nom Lounge s’affiche dans l’application, sur les raccourcis et sur la fiche de téléchargement. Les dépôts s’appellent désormais [Lounge-Desktop](https://github.com/Nawfelll/Lounge-Desktop) et [Lounge-TV](https://github.com/Nawfelll/Lounge-TV).
 
 On garde le noir, les accents rose pâle et les menus en verre. Chaque film conserve ses couleurs, son affiche et son identité visuelle.
 
@@ -124,14 +124,14 @@ La présence peut indiquer la page ouverte, le titre en cours, l’épisode, la 
 
 ### Windows x64
 
-- **[Première installation](https://github.com/Nawfelll/Nawflix-Desktop/releases/download/v3.0.0/Lounge-Installation-3.0.0-Windows-x64.exe)** — Moka t’accueille, puis le bouton Installer Lounge démarre l’installation.
-- **[Mise à jour](https://github.com/Nawfelll/Nawflix-Desktop/releases/download/v3.0.0/Lounge-MAJ-3.0.0-Windows-x64.exe)** — Si Lounge est ouvert, l’animation peut apparaître dans sa fenêtre avant la fermeture et la relance de l’application.
+- **[Première installation](https://github.com/Nawfelll/Lounge-Desktop/releases/download/v3.0.0/Lounge-Installation-3.0.0-Windows-x64.exe)** — Moka t’accueille, puis le bouton Installer Lounge démarre l’installation.
+- **[Mise à jour](https://github.com/Nawfelll/Lounge-Desktop/releases/download/v3.0.0/Lounge-MAJ-3.0.0-Windows-x64.exe)** — Si Lounge est ouvert, l’animation peut apparaître dans sa fenêtre avant la fermeture et la relance de l’application.
 
 Les deux fichiers contiennent la même application. Windows demande une autorisation avant l’installation. Les exécutables ne sont pas signés. Les anciens chemins Nawflix sont conservés pour retrouver les profils et les réglages existants. Windows peut indiquer **3.6.0** dans la liste des programmes installés. Ce numéro technique permet la mise à jour depuis les alphas privées 3.5.x. La version publique affichée dans Lounge est **3.0.0**.
 
 ### Android TV
 
-Télécharge [Lounge 3.0.0 pour Android TV](https://github.com/Nawfelll/Nawflix-TV/releases/download/v3.0.0/Lounge-3.0.0-Android-TV.apk) sur un téléviseur, une box ou un projecteur Android TV compatible ARM. Ouvre l’APK sur l’appareil et confirme l’installation. Le salon est accessible à la télécommande depuis la navigation principale.
+Télécharge [Lounge 3.0.0 pour Android TV](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.0/Lounge-3.0.0-Android-TV.apk) sur un téléviseur, une box ou un projecteur Android TV compatible ARM. Ouvre l’APK sur l’appareil et confirme l’installation. Le salon est accessible à la télécommande depuis la navigation principale.
 
 L’APK public reprend l’identifiant de Nawflix TV 2.2.1. Si tu as testé l’alpha privée installée à côté de Nawflix, Android la conserve séparément. Vérifie le profil et les données retrouvés avant de retirer une ancienne application.
 
@@ -141,5 +141,5 @@ Lounge est gratuit et son code est public. Tu apportes tes propres films, tes s�
 
 Merci aux personnes qui ont essayé les premières versions sur leur PC et leur projecteur. Merci aussi à NuvioMedia et à ses contributeurs pour les projets libres dont Lounge est issu.
 
-**Nawfel** · [Site de Lounge](https://nawflix-duo.awflix--uo.workers.dev/site/) · [Code Windows](https://github.com/Nawfelll/Nawflix-Desktop/tree/v3.0.0) · [Code Android TV](https://github.com/Nawfelll/Nawflix-TV/tree/v3.0.0)
+**Nawfel** · [Site de Lounge](https://nawflix-duo.awflix--uo.workers.dev/site/) · [Code Windows](https://github.com/Nawfelll/Lounge-Desktop/tree/v3.0.0) · [Code Android TV](https://github.com/Nawfelll/Lounge-TV/tree/v3.0.0)
 
