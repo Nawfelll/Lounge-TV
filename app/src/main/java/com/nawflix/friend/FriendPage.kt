@@ -28,7 +28,7 @@ internal val banners=linkedMapOf("" to "Sobre","blade-runner" to "Blade Runner 2
 
 @Composable
 internal fun FriendPage(repo:PartyRepository,identity:()->String?,load:(String)->String?,save:(String,String)->Unit,
-                        watch:OpenParty,settings:()->Unit,tv:Boolean=false,profileName:()->String={""}){
+                        watch:OpenParty,settings:()->Unit,tv:Boolean=false,profileName:()->String={""},privacy:Boolean=false){
     var owner by remember{mutableStateOf(identity())}
     val focus=remember{FocusRequester()}
     LaunchedEffect(Unit){
@@ -59,7 +59,7 @@ internal fun FriendPage(repo:PartyRepository,identity:()->String?,load:(String)-
                     }
                 } else key(current){
                     Portraits{
-                        FriendSpace(repo,current,{identity()==current},load,save,{access=false;owner=identity()},watch,settings,profileName(),true)
+                        FriendSpace(repo,current,{identity()==current},load,save,{access=false;owner=identity()},watch,settings,profileName(),!privacy,privacy)
                     }
                 }
             }

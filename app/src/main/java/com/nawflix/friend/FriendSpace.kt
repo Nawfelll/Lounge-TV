@@ -102,7 +102,7 @@ internal object FriendPresence {
 @Composable
 internal fun ColumnScope.FriendSpace(
     repo: PartyRepository, account: String, valid: () -> Boolean,
-    load: (String) -> String?, save: (String,String) -> Unit, close: () -> Unit, watch:(String)->Unit, settings:()->Unit, profileName:String, guide:Boolean=false,
+    load: (String) -> String?, save: (String,String) -> Unit, close: () -> Unit, watch:(String)->Unit, settings:()->Unit, profileName:String, guide:Boolean=false, privacy:Boolean=false,
 ) {
     val storage = remember { friendStore(account) }
     val start = remember { FriendAccess.read(load(storage)) }
@@ -112,12 +112,12 @@ internal fun ColumnScope.FriendSpace(
     var entry by remember { mutableStateOf("") }
     var focus by remember { mutableStateOf("") }
     var pcOpen by remember{mutableStateOf(false)}
-    var preferences by remember{mutableStateOf(false)}
+    var preferences by remember{mutableStateOf(privacy)}
     var section by remember{mutableStateOf("Confidentialité")}
     var pickPortrait by remember{mutableStateOf(false)}
     var alert by remember { mutableStateOf("") }
     var notice by remember { mutableStateOf("") }
-    var tab by remember { mutableStateOf("Amis") }
+    var tab by remember { mutableStateOf(if(privacy)"Profil" else "Amis") }
     var panel by remember { mutableStateOf("") }
 
     var profile by remember { mutableStateOf<JsonObject?>(null) }
@@ -233,6 +233,7 @@ internal fun ColumnScope.FriendSpace(
                     pcOpen->pcOpen=false
                     panel.isNotEmpty()->panel=""
                     pickPortrait->pickPortrait=false
+                    privacy && preferences->settings()
                     preferences || history->navigate("Profil")
                     else->navigate("Amis")
                 }
@@ -293,7 +294,7 @@ internal fun ColumnScope.FriendSpace(
             if(pcOpen){
                 PcShelf(FriendClient(friendDomain,token,valid,repo),valid){pcOpen=false}
             }else if(preferences){
-                QuietAction("Retour au profil",Icons.Outlined.ArrowBack){preferences=false}
+                QuietAction(if(privacy)"Retour aux paramètres" else "Retour au profil",Icons.Outlined.ArrowBack){if(privacy)settings() else preferences=false}
                 CompositionLocalProvider(LocalSmall provides true){
                     SettingsPane(info,section,{section=it},ask,{
                         ask=!ask

@@ -1290,6 +1290,14 @@ private fun PlaybackNavHost(
             )
         }
 
+        composable("lounge-privacy") {
+            com.nuvio.tv.ui.screens.party.FriendDestination(
+                privacy = true,
+                details = { id,type -> navController.navigate(Screen.Detail.createRoute(id,type)) },
+                watch = { code -> navController.navigate(Screen.WatchParty.createRoute(code)) },
+                settings = { navController.popBackStack() },
+            )
+        }
         composable(Screen.Friend.route) {
             com.nuvio.tv.ui.screens.party.FriendDestination(
                 details = { id,type -> navController.navigate(Screen.Detail.createRoute(id,type)) },
@@ -1378,6 +1386,7 @@ private fun PlaybackNavHost(
                 onNavigateToLicensesAttributions = {
                     navController.navigate(Screen.LicensesAttributions.route)
                 },
+                onNavigateToLoungeSettings = { navController.navigate("lounge-privacy") },
                 onNavigateToWatchParty = { navController.navigate(Screen.WatchParty.createRoute()) }
             )
         }

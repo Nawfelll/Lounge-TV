@@ -150,6 +150,7 @@ private const val SETTINGS_DETAIL_FOCUS_RETRY_WINDOW_MS = SETTINGS_DETAIL_ANIM_I
 private fun settingsSectionSpec(category: SettingsCategory): SettingsSectionSpec = when (category) {
     SettingsCategory.ACCOUNT -> SettingsSectionSpec(category, stringResource(R.string.settings_account), Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.PROFILES -> SettingsSectionSpec(category, stringResource(R.string.settings_profiles), Icons.Default.People, destination = SettingsSectionDestination.Inline)
+    SettingsCategory.LOUNGE -> SettingsSectionSpec(category, "Lounge", Icons.Default.Person, destination = SettingsSectionDestination.Inline)
     SettingsCategory.WATCH_PARTY -> SettingsSectionSpec(category, stringResource(R.string.party_title), Icons.Rounded.Groups, destination = SettingsSectionDestination.Inline)
     SettingsCategory.APPEARANCE -> SettingsSectionSpec(category, stringResource(R.string.appearance_title), Icons.Default.Palette, destination = SettingsSectionDestination.Inline)
     SettingsCategory.LAYOUT -> SettingsSectionSpec(category, stringResource(R.string.settings_layout), Icons.Default.GridView, destination = SettingsSectionDestination.Inline)
@@ -172,6 +173,7 @@ fun SettingsScreen(
     onNavigateToManageProfiles: () -> Unit = {},
     onNavigateToSupportersContributors: () -> Unit = {},
     onNavigateToLicensesAttributions: () -> Unit = {},
+    onNavigateToLoungeSettings: () -> Unit = {},
     onNavigateToWatchParty: () -> Unit = {},
     profileViewModel: ProfileSettingsViewModel = hiltViewModel(),
     experienceModeViewModel: ExperienceModeSettingsViewModel = hiltViewModel(),
@@ -208,6 +210,7 @@ fun SettingsScreen(
             SettingsCategory.APPEARANCE to FocusRequester(),
             SettingsCategory.EXPERIENCE to FocusRequester(),
             SettingsCategory.PROFILES to FocusRequester(),
+            SettingsCategory.LOUNGE to FocusRequester(),
             SettingsCategory.WATCH_PARTY to FocusRequester(),
             SettingsCategory.LAYOUT to FocusRequester(),
             SettingsCategory.CONTENT_DISCOVERY to FocusRequester(),
@@ -649,7 +652,8 @@ fun SettingsScreen(
                                 onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
                                 onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                                 onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
-                                onNavigateToWatchParty = onNavigateToWatchParty
+                                onNavigateToLoungeSettings = onNavigateToLoungeSettings,
+                        onNavigateToWatchParty = onNavigateToWatchParty
                             )
                         }
                     }
@@ -809,6 +813,7 @@ fun SettingsScreen(
                         onNavigateToAuthQrSignIn = onNavigateToAuthQrSignIn,
                         onNavigateToSupportersContributors = onNavigateToSupportersContributors,
                         onNavigateToLicensesAttributions = onNavigateToLicensesAttributions,
+                        onNavigateToLoungeSettings = onNavigateToLoungeSettings,
                         onNavigateToWatchParty = onNavigateToWatchParty
                     )
                 }
@@ -839,6 +844,7 @@ private fun SettingsDetailPane(
     onNavigateToAuthQrSignIn: () -> Unit,
     onNavigateToSupportersContributors: () -> Unit,
     onNavigateToLicensesAttributions: () -> Unit,
+    onNavigateToLoungeSettings: () -> Unit,
     onNavigateToWatchParty: () -> Unit
 ) {
     when (selectedCategory) {
@@ -858,6 +864,18 @@ private fun SettingsDetailPane(
                 null
             }
         )
+        SettingsCategory.LOUNGE -> Column(verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(16.dp)) {
+            SettingsDetailHeader(title = "Lounge", subtitle = "Choisis ce que tes amis peuvent voir sur ce profil.")
+            SettingsGroupCard {
+                SettingsActionRow(
+                    title = "Confidentialité et compte",
+                    subtitle = "Présence, titres en lecture, historique et notes",
+                    leadingIcon = Icons.Default.Person,
+                    onClick = onNavigateToLoungeSettings,
+                    modifier = if (allowDetailAutofocus) Modifier.focusRequester(contentFocusRequesters.getValue(SettingsCategory.LOUNGE)) else Modifier,
+                )
+            }
+        }
         SettingsCategory.WATCH_PARTY -> PartySettingsContent(
             onOpen = onNavigateToWatchParty,
             initialFocusRequester = if (allowDetailAutofocus) {

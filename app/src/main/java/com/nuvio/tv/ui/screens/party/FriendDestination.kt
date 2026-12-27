@@ -57,6 +57,7 @@ class FriendArtViewModel @javax.inject.Inject constructor(
 
 @Composable
 internal fun FriendDestination(watch:(String)->Unit,settings:()->Unit,details:(String,String)->Unit,
+    privacy:Boolean=false,
     vm: PartyViewModel = androidx.hilt.navigation.compose.hiltViewModel()) {
     val context = LocalContext.current.applicationContext
     val folder = remember(context) { context.noBackupFilesDir }
@@ -70,6 +71,6 @@ internal fun FriendDestination(watch:(String)->Unit,settings:()->Unit,details:(S
         com.nawflix.friend.FriendPage(vm.party,vm.party::duoProfile,
         { name -> runCatching { File(folder,name).takeIf { it.isFile }?.readText() }.getOrNull() },
         { name,value -> File(folder,name).writeText(value) },
-        watch,settings,true,vm.party::friendProfileName)
+        watch,settings,true,vm.party::friendProfileName,privacy)
     }
 }
