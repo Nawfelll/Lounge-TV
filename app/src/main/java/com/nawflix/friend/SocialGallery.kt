@@ -47,7 +47,9 @@ internal fun RecentlyWatched(client:FriendClient,revision:Long){
     var entries by remember{mutableStateOf(emptyList<JsonObject>())}
     var detail by remember{mutableStateOf("")}
     LaunchedEffect(revision){
-        try{entries=client.call("f-history"){put("scope","feed");put("id","")}.rows("entries")}
+        try{entries=client.call("f-history"){put("scope","feed");put("id","")}.rows("entries")
+            // One card per friend and title: six episodes of a series are one evening.
+            .distinctBy{it.str("name")+"/"+it.str("caption").substringBefore(" · S")}}
         catch(e:CancellationException){throw e}
         catch(_:Exception){entries=emptyList()}
     }
@@ -101,7 +103,7 @@ internal fun FriendGallery(friends:List<JsonObject>,open:(String)->Unit){
                             friend.str("title").isNotBlank()->"Regarde "+friend.str("title")
                             friend.flag("available")->"Libre pour une séance"
                             friend.flag("online")->"En ligne"
-                            else->"Aucune activité visible"
+                            else->"Hors ligne"
                         }
                         key(id){
                             Column(Modifier.weight(1f).clip(field).clickable(onClickLabel="Ouvrir la carte de "+friend.str("name")){open(id)}){

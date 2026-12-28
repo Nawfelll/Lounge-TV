@@ -303,7 +303,13 @@ internal fun ColumnScope.FriendSpace(
                 }
             }else if(history){
                 QuietAction("Retour au profil",Icons.Outlined.ArrowBack){history=false}
-                HistoryPanel(FriendClient(friendDomain,token,valid,repo),"mine",version=serial)
+                var album by remember{mutableStateOf(false)}
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp)){
+                    QuietAction("Visionnages",Icons.Outlined.History,!album){album=false}
+                    QuietAction("Mes billets",Icons.Outlined.ConfirmationNumber,album){album=true}
+                }
+                val currentClient=FriendClient(friendDomain,token,valid,repo)
+                if(album)TicketAlbum(currentClient) else HistoryPanel(currentClient,"mine",version=serial)
             }else ProfileDesign(info,FriendClient(friendDomain,token,valid,repo),pickPortrait,{pickPortrait=it},
                 {portrait->run("profile"){put("name",info.str("me"));put("avatar",portrait)}},
                 {preview->

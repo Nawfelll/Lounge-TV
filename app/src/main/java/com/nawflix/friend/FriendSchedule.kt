@@ -292,7 +292,7 @@ internal fun Agenda(info:JsonObject,client:FriendClient,revision:Long,room:Strin
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
             if((e as? FriendError)?.status in listOf(401,403,409,410))data=null
-            error=e.message?:"Agenda indisponible."
+            error=(e as? FriendError)?.reason?:"Agenda indisponible."
         }
     }
     fun act(action:String,body:JsonObjectBuilder.()->Unit={}){
@@ -305,7 +305,7 @@ internal fun Agenda(info:JsonObject,client:FriendClient,revision:Long,room:Strin
                 go(when(action){"schedule"->result.str("id");"cancel"->"list";else->page})
                 revisionLocal++
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){error=e.message?:"Vérifie la date et tes invités."}
+            catch(e:Exception){error=(e as? FriendError)?.reason?:"Vérifie la date et tes invités."}
             finally{busy=false}
         }
     }
@@ -367,9 +367,12 @@ internal fun Agenda(info:JsonObject,client:FriendClient,revision:Long,room:Strin
         return
     }
     Ticket(value)
-    if(mine && room.isNotEmpty() && time<=System.currentTimeMillis()+3600000L)
+    val ticketMode=value.flag("tickets")
+    val admitted=!ticketMode || value.str("torn").isNotBlank()
+    if(ticketMode && yes) Admission(value,busy){act("tear"){put("starts",time)}}
+    if(admitted && mine && room.isNotEmpty() && time<=System.currentTimeMillis()+3600000L)
         Button("Inviter les présents dans ma séance Together"){act("screen-room"){put("room",room)}}
-    else if(!mine && yes && value.str("room").isNotBlank())
+    else if(admitted && !mine && yes && value.str("room").isNotBlank())
         Button("Ouvrir la séance Together",accent=true){watch(value.str("room"))}
     if(mine && (room.isEmpty() || time>System.currentTimeMillis()+3600000L))Label("À partir d’une heure avant la séance, crée une séance Together dans le lecteur et reviens ici pour inviter les présents.",14)
     value.rows("guests").forEach{guest->

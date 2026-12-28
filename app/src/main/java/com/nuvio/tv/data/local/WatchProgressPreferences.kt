@@ -519,7 +519,8 @@ class WatchProgressPreferences @Inject constructor(
         pendingUpsertKeys: Set<String> = emptySet(),
         pendingDeleteKeys: Set<String> = emptySet(),
         lastSuccessfulPushMs: Long? = null,
-        profileId: Int = profileManager.activeProfileId.value
+        profileId: Int = profileManager.activeProfileId.value,
+        expectedDeletes: Map<String, WatchProgress>? = null
     ): Boolean {
         if (upserts.isEmpty() && deletes.isEmpty()) {
             Log.d(TAG, "applyRemoteChanges: no changes for profile $profileId")
@@ -535,7 +536,7 @@ class WatchProgressPreferences @Inject constructor(
             beforeCount = local.size
 
             deletes.forEach { key ->
-                if (key in pendingUpsertKeys) {
+                if (key in pendingUpsertKeys || (expectedDeletes != null && local[key] != expectedDeletes[key])) {
                     preservedLocalItems = true
                 } else {
                     local.remove(key)

@@ -77,7 +77,7 @@ internal fun GoogleLogin(client:FriendClient, complete:()->Unit, cancel:()->Unit
         verticalArrangement=Arrangement.spacedBy(14.dp)) {
         val heading=when(step){
             "verified"->"Google a confirmé ton identité"
-            "error"->"Un instant…"
+            "error"->"La connexion n’a pas abouti"
             "confirm"->"Compare les deux codes"
             "finish"->"Vérification du compte…"
             else->"Continuer avec Google"

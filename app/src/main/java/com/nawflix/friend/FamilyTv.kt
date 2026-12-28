@@ -87,10 +87,15 @@ internal fun TvSignIn(repo:PartyRepository,account:String,valid:()->Boolean,save
                 TextAction("Changer de compte"){phase="welcome"}
             }
             else->{
-                VerificationHeader("intro","Bienvenue dans Lounge","Retrouve tes amis, tes groupes, tes soirées et ton activité sur grand écran. Utilise le même compte Google que sur ton PC.",true)
-                Button("Continuer avec Google",Modifier.focusRequester(focus),true){device=deviceKey();phase="google"}
-                if(legacy!=null)TextAction("Migrer de Nuvio vers Lounge",action=legacy)
-                if(skip!=null)TextAction("Continuer sans compte",action=skip)
+                VerificationHeader("intro","Ton cinéma chez toi.","Retrouve tes films, tes reprises et tes amis.",true){
+                    Spacer(Modifier.height(8.dp))
+                    Button("Continuer avec Google",Modifier.focusRequester(focus),true){device=deviceKey();phase="google"}
+                    if(skip!=null){
+                        Button("Continuer sans compte",click=skip)
+                        Label("Sans compte, tout reste sur ce téléviseur, sans espace Lounge.",14,pale)
+                    }
+                    if(legacy!=null)TextAction("Migrer de Nuvio vers Lounge",action=legacy)
+                }
             }
         }
     }

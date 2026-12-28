@@ -59,7 +59,10 @@ internal fun SavedCard(name:String,label:String,content:@Composable ()->Unit){
 @Composable
 internal fun Ticket(e:JsonObject){
     val number=e.str("id").take(8).uppercase()
-    val poster=posterUrl(e.str("imdb"))
+    val id=e.str("imdb").ifBlank{featuredTitles.find{it.title.equals(e.str("film"),true)}?.id.orEmpty()}
+    val poster=posterUrl(id)
+    val seat=e.str("torn").ifBlank{e.str("seat")}
+    val host=e.str("team").ifBlank{e.str("host")}
     val guests=e.rows("guests").filter{it.str("answer")=="yes"}.map{it.str("name")}
     var names by remember(number){mutableStateOf(false)}
     SavedCard("Billet-$number","Enregistrer le billet"){
@@ -79,19 +82,19 @@ internal fun Ticket(e:JsonObject){
                 Spacer(Modifier.height(5.dp))
                 Label(e.str("film"),27,ink,true)
                 Label(eventTime(e),17,ink,true)
-                Label("Séance de "+e.str("host"),14,notes)
+                Label("Séance de "+host,14,notes)
                 Spacer(Modifier.height(3.dp))
                 Canvas(Modifier.fillMaxWidth().height(2.dp)){
                     drawLine(notes.copy(.55f),androidx.compose.ui.geometry.Offset.Zero,
                         androidx.compose.ui.geometry.Offset(size.width,0f),1.dp.toPx(),pathEffect=PathEffect.dashPathEffect(floatArrayOf(7f,7f)))
                 }
                 val participants=if(names && guests.isNotEmpty())guests.joinToString(", ") else when{
-                    guests.isEmpty()->"Invitation personnelle"
+                    guests.isEmpty()->if(e.str("torn").isNotBlank())"Souche conservée" else "Invitation personnelle"
                     guests.size==1->"1 place confirmée"
                     else->guests.size.toString()+" places confirmées"
                 }
-                Label(participants,14,ink,true)
-                Label("Heure locale  "+localDate(e.str("starts").toLong(),"z"),12,notes)
+                Label(if(seat.isBlank())participants else "Place $seat   ·   $participants",14,ink,true)
+                Label("Heure locale  "+e.str("starts").toLongOrNull()?.let{localDate(it,"z")}.orEmpty(),12,notes)
             }
         }
     }
@@ -155,13 +158,12 @@ internal fun RewindStory(period:Period,r:JsonObject) {
     val duration=when{
         seconds>=3600->"%d h %02d".format(seconds/3600,seconds/60%60)
         seconds>=60->"%d min".format(seconds/60)
-        seconds>0->"$seconds s"
         else->""
     }
     val slides=buildList<Triple<String,String,String>>{
         val n=r.str("total").toIntOrNull()?:0
         val titles=if(n==1)"1 lecture dans ton historique" else "$n lectures dans ton historique"
-        if(n>0)add(Triple("Ton temps cinéma",duration.ifBlank{n.toString()},if(duration.isBlank())"Lectures enregistrées" else titles))
+        if(n>0)add(Triple("Ton temps cinéma",duration.ifBlank{n.toString()},if(duration.isBlank()){if(n==1)"lecture enregistrée" else "lectures enregistrées"} else titles))
         val top=r.rows("favorites")
         if(top.isNotEmpty())add(Triple("Tes meilleures notes",top.first().str("caption"),top.first().str("stars")+"/5"+top.drop(1).joinToString(""){"     "+it.str("caption")+"   "+it.str("stars")+"/5"}))
         if(r.str("genre")!="")add(Triple("Ton genre le plus fréquent",r.str("genre"),"D’après tes lectures enregistrées"))
@@ -176,6 +178,8 @@ internal fun RewindStory(period:Period,r:JsonObject) {
     var index by remember{mutableStateOf(0)}
     val current=index.coerceAtMost(slides.lastIndex)
     val art=listOf("interstellar","arrakis","blade-runner")
+    val library=LocalArtIds.current
+    val films=remember(r,library){slides.mapIndexed{i,slide->rewindArtwork(r,slide.first,i,library)?.id}}
     SavedCard("Rewind-"+period.start+"-"+(current+1),"Enregistrer la carte"){
         Crossfade(current,animationSpec=tween(300),label="Carte Rewind"){i->
             val slide=slides[i]
@@ -185,6 +189,7 @@ internal fun RewindStory(period:Period,r:JsonObject) {
             }
             Box(Modifier.fillMaxWidth().heightIn(min=274.dp).clip(RoundedCornerShape(23.dp)).background(Color(0xFF241926))){
                 bg?.let{AsyncImage(model=it,contentDescription=null,modifier=Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
+                films[i]?.let{AsyncImage(model="https://images.metahub.space/background/medium/$it/img",contentDescription=null,modifier=Modifier.matchParentSize(),contentScale=ContentScale.Crop)}
                 Box(Modifier.matchParentSize().background(Brush.horizontalGradient(listOf(Color(0xF6100D13),Color(0xAB1B131E),Color(0x44160E16)))))
                 Column(Modifier.fillMaxWidth().padding(28.dp),verticalArrangement=Arrangement.spacedBy(8.dp)){
                     Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.SpaceBetween){
@@ -206,4 +211,26 @@ internal fun RewindStory(period:Period,r:JsonObject) {
         if(current<slides.lastIndex)Button("Carte suivante"){index++}
         else if(current>0)TextAction("Revoir"){index=0}
     }
+}
+
+// No history title is sent to search. Resolve legacy rows only against an unambiguous local match.
+internal fun rewindArtwork(data:JsonObject,heading:String,index:Int,library:Map<String,String>):Pick? {
+    fun resolve(row:JsonObject):Pick?{
+        val title=row.str("caption").substringBefore(" · S").trim()
+        if(title.isEmpty())return null
+        val id=row.str("imdb").takeIf{posterUrl(it)!=null}
+            ?:library[filmKey(title)]?.takeIf{posterUrl(it)!=null}
+            ?:featuredTitles.singleOrNull{it.title.equals(title,true)||it.original.equals(title,true)}?.id
+            ?:return null
+        return Pick(title,id)
+    }
+    val best=data.rows("favorites")
+    val rows=data.rows("visuals")
+    when(heading){
+        "Tes meilleures notes"->return best.firstOrNull()?.let(::resolve)
+        "Ton genre le plus fréquent"->rows.filter{it.str("genre")==data.str("genre")}.firstNotNullOfOrNull(::resolve)?.let{return it}
+        "À la réalisation"->rows.filter{it.str("director")==data.str("director")}.firstNotNullOfOrNull(::resolve)?.let{return it}
+    }
+    val known=(rows+best).mapNotNull(::resolve).distinctBy{it.id}
+    return if(known.isEmpty())null else known[index%known.size]
 }

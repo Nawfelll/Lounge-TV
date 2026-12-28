@@ -48,6 +48,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.core.playlist.Saga
 import com.nuvio.tv.core.playlist.SagaOrder
 import com.nuvio.tv.core.playlist.Sagas
+import com.nuvio.tv.core.playlist.playlistName
 import com.nuvio.tv.data.local.PlaylistStore
 import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.model.PlaylistItem
@@ -77,11 +78,11 @@ class SagaViewModel @Inject constructor(
         viewModelScope.launch {
             // The library shows the last added first: added backwards, the first film leads.
             for (film in order.films.asReversed()) {
-                if (!library.isInLibrary(film.id, "movie").first()) {
+                if (!library.isInLibrary(film.id, film.type).first()) {
                     library.toggleDefault(
                         LibraryEntryInput(
                             itemId = film.id,
-                            itemType = "movie",
+                            itemType = film.type,
                             title = film.name,
                             year = film.year.toIntOrNull(),
                             imdbId = film.id,
@@ -92,10 +93,10 @@ class SagaViewModel @Inject constructor(
                     delay(3)
                 }
             }
-            val name = if (saga.orders.size > 1) "${saga.name} : ${order.label}" else saga.name
+            val name = saga.playlistName(order)
             if (playlists.playlists.first().none { it.name == name }) {
                 val id = playlists.create(name)
-                order.films.forEach { playlists.toggle(id, PlaylistItem(it.id, "movie", it.name, poster = it.poster)) }
+                order.films.forEach { playlists.toggle(id, PlaylistItem(it.id, it.type, it.name, poster = it.poster)) }
             }
             done()
         }
@@ -133,7 +134,7 @@ fun SagaButton(metaId: String, imdbId: String?, onFocused: () -> Unit) {
         SagaWindow(saga, here, seen, chosen, { chosen = it }, add, { open = false }) { film ->
             if (film.id != here) {
                 open = false
-                openFilm(film.id)
+                openFilm(film.id, film.type)
             }
         }
         return

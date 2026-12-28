@@ -1,6 +1,8 @@
 package com.nuvio.tv.core.playlist
 
-data class SagaFilm(val id: String, val name: String, val year: String) {
+/** A film, or a series when [type] says so. */
+data class SagaFilm(val id: String, val name: String, val year: String, val type: String = "movie") {
+    val isSeries: Boolean get() = type == "series"
     val poster: String get() = "https://images.metahub.space/poster/medium/$id/img"
 }
 
@@ -1284,5 +1286,5 @@ object Sagas {
 
     private val byFilm by lazy { all.flatMap { saga -> saga.orders.first().films.map { it.id to saga } }.toMap() }
 
-    fun of(id: String?): Saga? = byFilm[id]
+    fun of(id: String?): Saga? = byFilm[id] ?: SagaSeries.of(id)?.let { name -> all.firstOrNull { it.name == name } }
 }

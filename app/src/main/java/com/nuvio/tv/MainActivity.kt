@@ -762,6 +762,11 @@ open class MainActivity : ComponentActivity() {
                           java.io.File(context.noBackupFilesDir,com.nawflix.friend.homeFile).length()>0))) &&
                         profilePinStates.values.none { it }) {
                         startupDestination = StartupDestination.Setup
+                        // Opened from the settings: Back returns to the app.
+                        androidx.activity.compose.BackHandler(enabled=openLounge){
+                            com.nawflix.friend.OpenHousehold.pending=false
+                            foyerOpened=true
+                        }
                         com.nawflix.friend.LoungeWelcome(partyRepository,profileManager,
                             skip = {
                                 com.nawflix.friend.OpenHousehold.pending=false
@@ -772,6 +777,7 @@ open class MainActivity : ComponentActivity() {
                             legacy = {
                                 com.nawflix.friend.OpenHousehold.pending=false
                                 legacySignIn=true
+                                onboardingCompletedThisSession=false
                             },
                             enter = {
                                 com.nawflix.friend.OpenHousehold.pending=false
@@ -788,7 +794,9 @@ open class MainActivity : ComponentActivity() {
                     ) {
                         startupDestination = StartupDestination.Setup
                         AuthQrSignInScreen(
-                            onBackPress = { finish() },
+                            onBackPress = {
+                                if (legacySignIn) legacySignIn = false else finish()
+                            },
                             onContinue = {
                                 lifecycleScope.launch {
                                     val shouldRunRemoteOnboardingSync =
@@ -818,6 +826,7 @@ open class MainActivity : ComponentActivity() {
                                     }
                                     appOnboardingDataStore.setHasSeenAuthQrOnFirstLaunch(true)
                                     onboardingCompletedThisSession = true
+                                    legacySignIn = false
                                     onboardingProfileSyncInProgress = false
                                 }
                                 if (authManager.authState.value is AuthState.FullAccount) {
@@ -1162,7 +1171,7 @@ open class MainActivity : ComponentActivity() {
                         }
                     }
                     val handleExitApp: () -> Unit = {
-                        if (!confirmExitEnabled || backPressedOnce) {
+                        if (backPressedOnce) {
                             finishAffinity()
                             finishAndRemoveTask()
                             if (confirmExitEnabled) {

@@ -30,7 +30,7 @@ internal suspend fun importStremioAddons(email: String, password: String, reposi
         return client.newCall(request).execute().use { response ->
             check(response.isSuccessful) { "Service Stremio indisponible." }
             val json = JSONObject(response.body?.string() ?: "{}")
-            check(!json.has("error")) { "Connexion refusée par Stremio. Vérifiez vos identifiants." }
+            check(!json.has("error")) { "Connexion refusée par Stremio. Vérifie tes identifiants." }
             json.optJSONObject("result") ?: error("Réponse Stremio inattendue.")
         }
     }
@@ -58,7 +58,7 @@ internal fun StremioImportDialog(repository: AddonRepository, onDismiss: () -> U
     var email by remember { mutableStateOf("") }
     var password by remember { mutableStateOf("") }
     var busy by remember { mutableStateOf(false) }
-    var message by remember { mutableStateOf("Importe vos extensions. Le suivi de lecture reste local à Nawflix.") }
+    var message by remember { mutableStateOf("Importe tes extensions. Le suivi de lecture reste dans Lounge.") }
     val scope = rememberCoroutineScope()
     androidx.compose.material3.MaterialTheme(
         colorScheme = androidx.compose.material3.darkColorScheme(

@@ -219,8 +219,8 @@
     <string name="detail_marked_episodes_unwatched">Episodes marked as unwatched: %1$d</string>
     <string name="detail_marked_previous_watched">Previous episodes marked as watched: %1$d</string>
 
-    <string name="playback_unavailable">No playback source</string>
-    <string name="playback_unavailable_message">No playback source is installed. Sign in to Lounge in Settings › Account to sync your addons and plugins.</string>
+    <string name="playback_unavailable">An extension is missing</string>
+    <string name="playback_unavailable_message">None of your extensions offers this title. Add one, or plug in a disk.</string>
     <string name="detail_btn_play">Play</string>
     <string name="detail_btn_resume">Resume</string>
     <string name="detail_btn_play_episode">Play S%1$d E%2$d</string>
@@ -650,7 +650,7 @@
     <string name="advanced_remember_last_profile">Remember Last Profile</string>
     <string name="advanced_remember_last_profile_subtitle">Remember last selected profile at startup</string>
     <string name="advanced_confirm_exit">Full exit on close</string>
-    <string name="advanced_confirm_exit_subtitle">Fully terminate the app and free memory when exiting. Requires pressing back twice to confirm.</string>
+    <string name="advanced_confirm_exit_subtitle">Fully terminate the app and free memory when exiting.</string>
     <string name="confirm_exit_toast">Press back again to exit</string>
     <string name="settings_debug">Debug</string>
     <string name="settings_plugins_section_subtitle">Manage repositories, providers, and plugin states</string>
@@ -2205,6 +2205,7 @@
     <string name="library_syncing_library">Syncing library\u2026</string>
     <string name="library_type_all">All</string>
     <string name="library_type_items">items</string>
+    <string name="library_empty_all_title">Your library is empty</string>
     <string name="library_empty_local_title">No %1$s yet</string>
     <string name="library_empty_trakt_title">No %1$s in this list</string>
     <string name="library_empty_local_subtitle">Start saving your favorites to see them here</string>
@@ -3486,4 +3487,18 @@
     <string name="player_night_on">Night on</string>
     <string name="essential_picture">Picture</string>
     <string name="essential_frame_rate_subtitle">The TV follows the video, for a smoother picture.</string>
+    <string name="extensions_manage">Manage my extensions</string>
+    <string name="player_error_plain">This version could not be played. Try another one.</string>
+    <string name="player_error_other_version">Other version</string>
+    <string name="player_error_retry">Try again</string>
+    <string name="library_source_seen">Watched</string>
+    <string name="library_source_watchlist">To watch</string>
+    <string name="library_films_empty_title">Nothing here yet</string>
+    <string name="library_films_empty_subtitle">Films you finish or mark as watched appear here. A Letterboxd export is imported from Lounge on the PC.</string>
+    <string name="library_films_no_page">No page found</string>
+    <string name="library_films_open">Open the page</string>
+    <plurals name="library_films_count">
+        <item quantity="one">%d title</item>
+        <item quantity="other">%d titles</item>
+    </plurals>
 </resources>

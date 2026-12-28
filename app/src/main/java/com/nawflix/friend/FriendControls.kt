@@ -1,6 +1,7 @@
 package com.nawflix.friend
 
 import com.nuvio.tv.core.party.*
+import com.nuvio.tv.ui.components.liquidGlass
 import androidx.compose.foundation.*
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.interaction.collectIsHoveredAsState
@@ -29,7 +30,7 @@ import androidx.compose.ui.semantics.*
 import kotlinx.coroutines.*
 import kotlinx.serialization.json.*
 
-internal val pink = Color(0xFFFFCEDF)
+internal val pink = com.nuvio.tv.ui.theme.NuvioPrimitives.rose500
 private val ink = Color(0xFF17131A)
 internal val muted = Color(0xFFB7B3BF)
 private val pill = RoundedCornerShape(28.dp)
@@ -48,14 +49,15 @@ internal fun Button(text:String,modifier:Modifier=Modifier,accent:Boolean=false,
     val hover by source.collectIsHoveredAsState()
     val pressed by source.collectIsPressedAsState()
     val fill by androidx.compose.animation.animateColorAsState(when{
-        pressed->if(accent)pink.copy(.78f) else Color.White.copy(.24f)
-        hover||focus->if(accent)Color.White else Color.White.copy(.18f)
-        accent->pink
+        focus||hover->pink.copy(if(pressed).74f else .9f)
+        accent&&com.nuvio.tv.ui.components.Glass.on->Color.Transparent
+        accent->com.nuvio.tv.ui.components.CandyRest
         else->Color.White.copy(.09f)
     },androidx.compose.animation.core.tween(130))
-    val foreground=if(accent) ink else Color.White
-    Row(modifier.onFocusChanged{focus=it.isFocused}.clip(pill).background(fill)
-        .border(2.dp,if(focus)if(accent)Color.White else pink else Color.Transparent,pill)
+    val foreground=if(focus||hover) ink else Color.White
+    Row(modifier.onFocusChanged{focus=it.isFocused}
+        .then(if(accent)Modifier.liquidGlass(28.dp,null,com.nuvio.tv.ui.components.CandyRest) else Modifier).clip(pill).background(fill)
+        .border(2.dp,if(focus)Color.White else Color.Transparent,pill)
         .clickable(interactionSource=source,indication=null,role=Role.Button,onClick=click)
         .padding(horizontal=if(LocalSmall.current)14.dp else 18.dp,vertical=11.dp),
         horizontalArrangement=Arrangement.spacedBy(8.dp),verticalAlignment=Alignment.CenterVertically){

@@ -225,7 +225,7 @@ fun AuthQrSignInScreen(
                     }
                 },
                 onBackOrContinue = {
-                    if (isOnboardingMode) {
+                    if (isOnboardingMode && isSignedIn) {
                         continueFromAuthScreen()
                     } else {
                         leaveAuthScreen()
@@ -458,8 +458,8 @@ private fun AuthQrLoginPane(
                 )
             ) {
                 Text(
-                    if (isOnboardingMode) {
-                        if (isSignedIn) stringResource(R.string.auth_qr_continue) else stringResource(R.string.auth_qr_continue_without_account)
+                    if (isOnboardingMode && isSignedIn) {
+                        stringResource(R.string.auth_qr_continue)
                     } else {
                         stringResource(R.string.auth_qr_back)
                     }

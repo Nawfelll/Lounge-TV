@@ -62,7 +62,7 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         }catch(e:CancellationException){throw e}
         catch(e:Exception){
             if((e as? FriendError)?.status in listOf(401,403,409,410))data=null
-            error=if(data==null)e.message?:"Groupes indisponibles." else "Connexion interrompue. Nouvelle tentative automatique."
+            error=if(data==null)(e as? FriendError)?.reason?:"Groupes indisponibles." else "Connexion interrompue. Nouvelle tentative automatique."
         }
     }
     fun act(action:String,club:String=page,body:JsonObjectBuilder.()->Unit={}){
@@ -85,7 +85,7 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
                 }
                 error="";confirm="";revisionLocal++
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){error=if(action=="pick")"Vérifie le titre. Il est peut-être déjà dans la liste." else e.message?:"Actualise le groupe."}
+            catch(e:Exception){error=if(action=="pick")"Vérifie le titre. Il est peut-être déjà dans la liste." else (e as? FriendError)?.reason?:"Actualise le groupe."}
             finally{busy=false}
         }
     }
@@ -100,6 +100,12 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         if(data!=null && confirm in listOf("options","exit")){
             val owner=data?.flag("mine")==true
             val label=if(owner)"Supprimer le groupe" else "Quitter le groupe"
+            if(confirm=="options" && owner){
+                val enabled=data?.flag("tickets")==true
+                Choice("Billets de cinéma",enabled,"Déchire ton billet avant la séance et garde la souche dans ton profil."){
+                    act("ticket-mode"){put("on",!enabled)}
+                }
+            }
             if(confirm=="options")Row(Modifier.fillMaxWidth(),horizontalArrangement=Arrangement.End){
                 QuietAction(label,if(owner)Icons.Outlined.DeleteOutline else Icons.Outlined.Logout){confirm="exit"}
             }else{
@@ -198,10 +204,11 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
     if(together)tabs["draw"]=if(canVote)"Tirage" else "Départager"
     tabs["members"]="Membres"
     LaunchedEffect(count){
-        if(!together && mode in listOf("top","calendar","draw"))mode="films"
+        if(!together && mode in listOf("top","calendar","draw","awards"))mode="films"
         if(together && !canVote && mode=="top")mode="draw"
     }
     if(together)tabs["calendar"]="Séances"
+    if(together)tabs["awards"]="Awards"
     fun vote(item:JsonObject){
         val id=item.str("id")
         if(voting || busy || !canVote || item.flag("mine"))return
@@ -255,6 +262,10 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         GroupDraw(value,busy,error,{mode="films"},{title->initial=title;mode="calendar"}){pool->
             act("draw"){put("pool",JsonArray(pool.map{JsonPrimitive(it)}))}
         }
+        return@stage
+    }
+    if(mode=="awards" && together){
+        Awards(client,value,revision)
         return@stage
     }
     if(mode=="calendar" && together){

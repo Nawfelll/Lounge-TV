@@ -57,8 +57,8 @@ internal fun CinemaScaffold(
     val tabs = remember {
         listOf(
             "Accueil" to "home", "Lounge" to com.nuvio.tv.ui.navigation.Screen.Friend.route,
-            "Bibliothèque" to "library", "Playlists" to "playlists", "Recherche" to "search",
-            "Réglages" to "settings"
+            "Bibliothèque" to "library", "Playlists" to "playlists", "Rechercher" to "search",
+            "Paramètres" to "settings"
         )
     }
     val potato = NawflixPerformance.potato
@@ -71,7 +71,8 @@ internal fun CinemaScaffold(
     var started by remember { mutableStateOf(false) }
     BackHandler(enabled = root) {
         if (routeBase != "home") navController.navigate("home") { popUpTo("home"); launchSingleTop = true }
-        else onExit()
+        // From the shelves, Back first climbs to the menu.
+        else if (!pageFocused || !runCatching { first.requestFocus() }.isSuccess) onExit()
     }
     val context = LocalContext.current
     val onAccent = NuvioTheme.colors.OnSecondary

@@ -29,6 +29,11 @@ internal fun FriendsActivity(vm: PartyViewModel = androidx.hilt.navigation.compo
                     {key,valid->com.nawflix.friend.FriendClient(com.nawflix.friend.friendDomain,key,valid,vm.party)},
                     shelf.addons::cloudSnapshot,shelf.addons::commitCloud)
             }
+            launch {
+                com.nawflix.friend.syncLibrary(context.noBackupFilesDir,vm.party::duoProfile,::token,
+                    {key,valid->com.nawflix.friend.FriendClient(com.nawflix.friend.friendDomain,key,valid,vm.party)},
+                    shelf.library.shelf)
+            }
             com.nawflix.friend.syncPlaylists(vm.party::duoProfile,::token,
                 {key,valid->com.nawflix.friend.FriendClient(com.nawflix.friend.friendDomain,key,valid,vm.party)},
                 {_,valid->shelf.playlists.snapshot(valid)},
@@ -56,6 +61,7 @@ internal fun FriendsActivity(vm: PartyViewModel = androidx.hilt.navigation.compo
 class FriendArtViewModel @javax.inject.Inject constructor(
     val playlists:com.nuvio.tv.data.local.PlaylistStore,
     val addons:com.nuvio.tv.data.local.AddonPreferences,
+    val library:com.nuvio.tv.data.local.LoungeShelfStore,
     repository: com.nuvio.tv.domain.repository.LibraryRepository
 ) : androidx.lifecycle.ViewModel() {
     val items = repository.libraryItems

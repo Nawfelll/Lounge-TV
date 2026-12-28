@@ -135,6 +135,17 @@ class LibraryPreferences @Inject constructor(
         }
     }
 
+    /** Titles added or removed on the PC, in one write. */
+    suspend fun applyShared(profileId: Int, added: Collection<SavedLibraryItem>, removed: Collection<SavedLibraryItem>) {
+        store(profileId).edit { preferences ->
+            var state = preferences.toLibrarySyncState()
+            val now = System.currentTimeMillis()
+            removed.forEach { state = LibrarySyncReducer.deleteLocal(state, it.id, it.type) }
+            added.forEach { state = LibrarySyncReducer.upsertLocal(state, it, now) }
+            preferences.writeLibrarySyncState(state)
+        }
+    }
+
     suspend fun getAllItems(
         profileId: Int = profileManager.activeProfileId.value
     ): List<SavedLibraryItem> {

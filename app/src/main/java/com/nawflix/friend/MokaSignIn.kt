@@ -20,13 +20,13 @@ internal fun verificationPose(stage:String)=when(stage){
 }
 
 @Composable
-internal fun VerificationHeader(stage:String,heading:String,detail:String="",large:Boolean=false){
+internal fun VerificationHeader(stage:String,heading:String,detail:String="",large:Boolean=false,actions:@Composable ColumnScope.()->Unit={}){
     val pose=verificationPose(stage)
     BoxWithConstraints(Modifier.fillMaxWidth()){
         val small=maxWidth<520.dp
         Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,
-            horizontalArrangement=Arrangement.spacedBy(if(small)4.dp else 12.dp)){
-            Crossfade(pose,modifier=Modifier.size(if(small)92.dp else if(large)172.dp else 106.dp)
+            horizontalArrangement=Arrangement.spacedBy(if(small)4.dp else if(large)28.dp else 12.dp)){
+            Crossfade(pose,modifier=Modifier.size(if(small)92.dp else if(large)236.dp else 106.dp)
                 .semantics{contentDescription="Moka"},animationSpec=tween(165),label="Moka accompagne la connexion"){action->
                 if(action==MokaPose.BUSY){
                     val tick by rememberInfiniteTransition(label="Vérification").animateFloat(
@@ -38,8 +38,9 @@ internal fun VerificationHeader(stage:String,heading:String,detail:String="",lar
                 }
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
-                Label(heading,if(small)21 else if(large)32 else 25,Color.White,true)
-                if(detail.isNotBlank())Label(detail,if(small)14 else 16,pale)
+                Label(heading,if(small)21 else if(large)36 else 25,Color.White,true)
+                if(detail.isNotBlank())Label(detail,if(small)14 else if(large)18 else 16,pale)
+                actions()
             }
         }
     }

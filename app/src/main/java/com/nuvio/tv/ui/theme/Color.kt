@@ -74,7 +74,8 @@ data class NuvioStatusColors(
     val unwatched: Color,
     val cached: Color,
     val torrent: Color,
-    val premium: Color
+    val premium: Color,
+    val onError: Color = NuvioPrimitives.onError
 )
 
 @Immutable
@@ -98,6 +99,11 @@ data class NuvioContrastPair(
     val foreground: Color,
     val background: Color
 )
+
+private fun contentOn(color: Color, fallback: Color): Color = when (color) {
+    NuvioPrimitives.rose500, NuvioPrimitives.rose700, NuvioPrimitives.error -> NuvioPrimitives.ink
+    else -> fallback
+}
 
 class NuvioColorScheme(
     palette: ThemeColorPalette,
@@ -125,22 +131,23 @@ class NuvioColorScheme(
     val OnPrimary = NuvioPrimitives.white
     val Secondary = palette.secondary
     val SecondaryVariant = palette.secondaryVariant
-    val OnSecondary = palette.onSecondary
-    val OnSecondaryVariant = palette.onSecondaryVariant
+    val OnSecondary = contentOn(Secondary, palette.onSecondary)
+    val OnSecondaryVariant = contentOn(SecondaryVariant, palette.onSecondaryVariant)
 
     val TextPrimary = NuvioPrimitives.white
     val TextSecondary = NuvioPrimitives.neutral400
     val TextTertiary = NuvioPrimitives.neutral600
-    val TextDisabled = NuvioPrimitives.neutral700
+    val TextDisabled = NuvioPrimitives.neutral500
     val TextInverse = NuvioPrimitives.neutral925
 
     val FocusRing = palette.focusRing
     val FocusBackground = palette.focusBackground
-    val FocusContent = NuvioPrimitives.white
+    val FocusContent = contentOn(FocusBackground, NuvioPrimitives.white)
     val FocusScrim = NuvioPrimitives.black.copy(alpha = 0.32f)
 
     val Rating = NuvioPrimitives.rating
     val Error = NuvioPrimitives.error
+    val OnError = NuvioPrimitives.onError
     val Warning = NuvioPrimitives.warning
     val Success = NuvioPrimitives.success
     val Info = NuvioPrimitives.info
@@ -159,7 +166,7 @@ class NuvioColorScheme(
     val VideoControlsScrim = NuvioPrimitives.black.copy(alpha = 0.72f)
     val PosterFallback = BackgroundCard
 
-    val DisabledContainer = SurfaceVariant.copy(alpha = 0.42f)
+    val DisabledContainer = NuvioPrimitives.neutral800
     val DisabledContent = TextDisabled
     val DisabledBorder = Border.copy(alpha = 0.48f)
     val DisabledOverlay = NuvioPrimitives.black.copy(alpha = 0.42f)
@@ -203,7 +210,7 @@ class NuvioColorScheme(
         foreground = OnSecondary,
         border = SecondaryVariant,
         mutedBackground = FocusBackground,
-        mutedForeground = TextPrimary
+        mutedForeground = FocusContent
     )
 
     val media = NuvioMediaColors(
@@ -227,7 +234,8 @@ class NuvioColorScheme(
         unwatched = Unwatched,
         cached = Cached,
         torrent = Torrent,
-        premium = Premium
+        premium = Premium,
+        onError = OnError
     )
 
     val disabled = NuvioDisabledColors(
@@ -249,6 +257,8 @@ class NuvioColorScheme(
         NuvioContrastPair(TextPrimary, BackgroundCard),
         NuvioContrastPair(TextSecondary, Background),
         NuvioContrastPair(OnSecondary, Secondary),
+        NuvioContrastPair(OnError, Error),
+        NuvioContrastPair(DisabledContent, DisabledContainer),
         NuvioContrastPair(FocusContent, FocusBackground),
         NuvioContrastPair(NuvioPrimitives.white, PlayerOverlay)
     )
@@ -286,9 +296,10 @@ object NuvioColors {
     val TextPrimary = NuvioPrimitives.white
     val TextSecondary = NuvioPrimitives.neutral400
     val TextTertiary = NuvioPrimitives.neutral600
-    val TextDisabled = NuvioPrimitives.neutral700
+    val TextDisabled = NuvioPrimitives.neutral500
     val Rating = NuvioPrimitives.rating
     val Error = NuvioPrimitives.error
+    val OnError = NuvioPrimitives.onError
     val Success = NuvioPrimitives.success
     val Warning = NuvioPrimitives.warning
     val Info = NuvioPrimitives.info

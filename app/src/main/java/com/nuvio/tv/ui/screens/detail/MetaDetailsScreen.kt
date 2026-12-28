@@ -857,7 +857,7 @@ fun MetaDetailsScreen(
                 }
                 CompositionLocalProvider(
                     LocalGlassBackdrop provides rememberGlassBackdrop(),
-                    LocalOpenFilm provides { id: String -> onNavigateToDetail(id, "movie", null) }
+                    LocalOpenFilm provides { id: String, type: String -> onNavigateToDetail(id, type, null) }
                 ) {
                 MetaDetailsContent(
                     modifier = Modifier.graphicsLayer {

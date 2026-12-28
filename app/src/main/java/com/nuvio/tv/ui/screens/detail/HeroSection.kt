@@ -1,6 +1,9 @@
 package com.nuvio.tv.ui.screens.detail
 
+import com.nuvio.tv.ui.components.CandyRest
+import com.nuvio.tv.ui.components.LocalPlaybackAvailability
 import com.nuvio.tv.ui.components.NamedButton
+import com.nuvio.tv.ui.navigation.ExtensionsPage
 import com.nuvio.tv.core.playlist.Sagas
 import com.nuvio.tv.ui.components.liquidGlass
 import com.nuvio.tv.ui.components.LocalGlassBackdrop
@@ -104,7 +107,14 @@ private val HeroButtonShape = RoundedCornerShape(12.dp)
 private val RestingColor: Color get() = if (Glass.on) Color.Transparent else Color.White.copy(alpha = .14f)
 
 @Composable
-private fun Modifier.heroGlass(): Modifier = liquidGlass(12.dp, LocalGlassBackdrop.current)
+private fun Modifier.heroGlass(main: Boolean = false): Modifier =
+    if (main) liquidGlass(12.dp, LocalGlassBackdrop.current, CandyRest) else liquidGlass(12.dp, LocalGlassBackdrop.current)
+
+/** Pink means "the remote is here", on every button of the page: the glass shines through it. */
+private val FocusedColor: Color
+    @Composable get() = NuvioTheme.colors.Secondary.copy(alpha = if (Glass.on) .88f else 1f)
+
+private val FocusedBorder = Border(border = BorderStroke(3.dp, Color.White), shape = HeroButtonShape)
 
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
@@ -313,17 +323,27 @@ fun HeroContentSection(
                         )
                     }
 
-                    val hasSaga = meta.apiType == "movie" && (Sagas.of(meta.id) ?: Sagas.of(meta.imdbId)) != null
-                    Spacer(modifier = Modifier.height(22.dp))
+                    val hasSaga = (Sagas.of(meta.id) ?: Sagas.of(meta.imdbId)) != null
+                    // Nothing can play this title: the same button leads to what is missing.
+                    val extensionMissing = !isPlayEnabled && LocalPlaybackAvailability.current.isLoaded
+                    if (extensionMissing) {
+                        Spacer(modifier = Modifier.height(14.dp))
+                        Text(
+                            text = stringResource(R.string.playback_unavailable_message),
+                            style = MaterialTheme.typography.bodyMedium,
+                            color = Color.White
+                        )
+                    }
+                    Spacer(modifier = Modifier.height(if (extensionMissing) 12.dp else 22.dp))
                     Row(
                         horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         PlayButton(
-                            text = if (isPlayEnabled) nextToWatch?.displayText else stringResource(R.string.playback_unavailable),
-                            enabled = isPlayEnabled,
-                            onClick = onPlayClick,
-                            onLongPress = onPlayLongPress,
+                            text = if (extensionMissing) stringResource(R.string.extensions_manage) else nextToWatch?.displayText,
+                            enabled = isPlayEnabled || extensionMissing,
+                            onClick = if (extensionMissing) ExtensionsPage::open else onPlayClick,
+                            onLongPress = onPlayLongPress.takeIf { isPlayEnabled },
                             focusRequester = playButtonFocusRequester,
                             upFocusRequester = synopsisRequester.takeIf { synopsisTruncated },
                             restoreFocusToken = restorePlayFocusToken,
@@ -398,9 +418,7 @@ fun HeroContentSection(
                             )
                         }
 
-                        if (meta.apiType == "movie") {
-                            SagaButton(meta.id, meta.imdbId, onHeroActionFocused)
-                        }
+                        SagaButton(meta.id, meta.imdbId, onHeroActionFocused)
 
                         if (showRandomEpisodeButton) {
                             ShuffleButton(
@@ -463,7 +481,7 @@ internal fun PlayButton(
             }
         },
         modifier = modifier
-            .heroGlass()
+            .heroGlass(main = enabled)
             .then(if (focusRequester != null) Modifier.focusRequester(focusRequester) else Modifier)
             .onFocusChanged {
                 if (it.isFocused) {
@@ -511,20 +529,16 @@ internal fun PlayButton(
                 }
             ),
         colors = ButtonDefaults.colors(
-            // White means focused, and nothing else.
-            containerColor = RestingColor,
-            focusedContainerColor = androidx.compose.ui.graphics.Color.White,
+            containerColor = if (Glass.on) Color.Transparent else CandyRest,
+            focusedContainerColor = FocusedColor,
             contentColor = Color.White,
-            focusedContentColor = androidx.compose.ui.graphics.Color.Black
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         shape = ButtonDefaults.shape(
             shape = HeroButtonShape
         ),
         border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = HeroButtonShape
-            )
+            focusedBorder = FocusedBorder
         ),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.xl, vertical = 14.dp)
     ) {
@@ -574,16 +588,13 @@ internal fun LabelledActionButton(
             .focusProperties { up = FocusRequester.Cancel },
         colors = ButtonDefaults.colors(
             containerColor = RestingColor,
-            focusedContainerColor = Color.White,
+            focusedContainerColor = FocusedColor,
             contentColor = Color.White,
-            focusedContentColor = Color.Black
+            focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         shape = ButtonDefaults.shape(shape = HeroButtonShape),
         border = ButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = HeroButtonShape
-            )
+            focusedBorder = FocusedBorder
         ),
         contentPadding = PaddingValues(horizontal = NuvioTheme.spacing.lg, vertical = 14.dp)
     ) {
@@ -627,15 +638,12 @@ private fun ActionIconButtonPainter(
             .focusProperties { up = FocusRequester.Cancel },
         colors = IconButtonDefaults.colors(
             containerColor = RestingColor,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            focusedContainerColor = FocusedColor,
             contentColor = NuvioTheme.colors.TextPrimary,
             focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = HeroButtonShape
-            )
+            focusedBorder = FocusedBorder
         ),
         shape = IconButtonDefaults.shape(
             shape = HeroButtonShape
@@ -729,15 +737,12 @@ private fun ActionIconButton(
             },
         colors = IconButtonDefaults.colors(
             containerColor = if (selected) selectedContainerColor else RestingColor,
-            focusedContainerColor = NuvioTheme.colors.Secondary,
+            focusedContainerColor = FocusedColor,
             contentColor = if (selected) selectedContentColor else NuvioTheme.colors.TextPrimary,
             focusedContentColor = NuvioTheme.colors.OnSecondary
         ),
         border = IconButtonDefaults.border(
-            focusedBorder = Border(
-                border = NuvioTheme.focusRing.border(NuvioTheme.spacing.xxs),
-                shape = HeroButtonShape
-            )
+            focusedBorder = FocusedBorder
         ),
         shape = IconButtonDefaults.shape(
             shape = HeroButtonShape

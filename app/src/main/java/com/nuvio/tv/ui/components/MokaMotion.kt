@@ -60,6 +60,8 @@ internal class MokaStep(t:Float, val action:MokaPose) {
     val torsoX=if(walk) 2.8f*beat(u,3.59f,4.17f,4.72f)-1.4f*accent else -2*pat
     val torsoY=-32f+bob+hop+pat*1.7f+if(action==MokaPose.DRAW)sin(t*12f)*2 else 0f
     val react=when(action){
+        MokaPose.SLEEP->9f*stepAt(t,0f,.65f)
+        MokaPose.GALA-> -5f*beat(t,.15f,.46f,.92f)
         MokaPose.OOPS-> -9f*stepAt(t,0f,.35f)+sin(31*t)*4*(1-stepAt(t,.1f,.52f))
         MokaPose.VERIFY-> 5f*stepAt(t,.05f,.43f)
         MokaPose.OK-> -7f*beat(t,.09f,.3f,.6f)
@@ -200,7 +202,7 @@ private fun DrawScope.cushion(m:MokaStep) {
             translate(-2.2f*m.stride,0f){
                 inked(seatArt[0],pinkFelt,2f)
                 translate(m.look,0f){
-                    val blink=if(m.walk)beat(m.time,.987f,1.04f,1.11f) else if(m.action==MokaPose.BUSY)beat(m.time,.88f,.95f,1.05f) else 0f
+                    val blink=if(m.action==MokaPose.SLEEP)1f else if(m.walk)beat(m.time,.987f,1.04f,1.11f) else if(m.action==MokaPose.BUSY)beat(m.time,.88f,.95f,1.05f) else 0f
                     val eyeOpenness=1-.93f*blink
                     scale(1f,eyeOpenness,Offset(20f,24.5f)){drawPath(seatArt[1],dusk)}
                     translate(-3f*m.stride,0f){
@@ -245,10 +247,44 @@ internal fun DrawScope.paintMoka(m:MokaStep){
         rotate(m.angle,Offset(0f,-13f)){
             arm(m,false)
             cushion(m)
+            if(m.action==MokaPose.GALA){
+                inked(path("M-28 -13 Q-20 -17 -11 -12 L0 -5 L11 -12 Q20 -17 28 -13 L26 -3 Q0 4 -26 -3 Z"),Color(0xff211c25),1.6f)
+                drawPath(path("M-9 -14 L0 -10 L9 -14 L9 -5 L0 -9 L-9 -5 Z"),Color(0xffffcc83))
+                drawCircle(cream,2.1f,Offset(0f,-10f))
+            }
             arm(m,true)
         }
     }
     if(m.action==MokaPose.TICKET)punchTicket(m)
+    if(m.action==MokaPose.SLEEP){
+        for(i in 0..1)translate(23f+10*i,-83f-9*i-4*m.time){
+            drawPath(path("M0 0 H7 L0 7 H7"),cream,style=stroke(1.7f))
+        }
+    }
+    if(m.action==MokaPose.GALA){
+        val opening=stepAt(m.time,.22f,.75f)
+        translate(36f,-33f-opening*8f){
+            drawRoundRect(cream,Offset(-14f,-8f),Size(28f,17f),CornerRadius(2f))
+            drawPath(Path().apply{moveTo(-14f,-8f);lineTo(0f,2f-opening*21f);lineTo(14f,-8f);close()},Color(0xffffcc83))
+            drawCircle(dusk,1.8f,Offset.Zero)
+        }
+    }
+    if(m.action==MokaPose.POPCORN){
+        translate(-33f,-36f){
+            inked(path("M-11 -7 H11 L8 11 H-8 Z"),cream,1.5f)
+            for(x in -1..1)drawLine(Color(0xffd35466),Offset(x*6f,-6f),Offset(x*4.5f,10f),3f)
+            for(i in 0..5)drawCircle(Color(0xffffdc94),4.3f,Offset(i*3.4f-8f,-8f-(i%2)*3))
+            val u=stepAt(m.time,.18f,.95f)
+            if(u<1)drawCircle(cream,3.8f,Offset(32*u,-11-12*u-24*sin(u*pi)))
+        }
+    }
+    if(m.action==MokaPose.USHER){
+        rotate(-12f+24f*stepAt(m.time,0f,1.1f),Offset(39f,-35f)){
+            drawPath(path("M45 -39 L83 -53 L83 -17 L45 -31 Z"),Brush.horizontalGradient(listOf(cream.copy(.62f),Color.Transparent),45f,83f))
+            drawRoundRect(dusk,Offset(33f,-39f),Size(13f,8f),CornerRadius(2f))
+            drawCircle(cream,4f,Offset(46f,-35f))
+        }
+    }
     if(m.action==MokaPose.OK || m.action==MokaPose.VERIFY || m.action==MokaPose.OOPS || m.action==MokaPose.BUSY){
         val show=stepAt(m.time,.04f,.31f)+.12f*beat(m.time,.14f,.29f,.46f)
         translate(44f,-87f){

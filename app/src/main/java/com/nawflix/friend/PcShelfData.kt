@@ -10,7 +10,8 @@ import kotlinx.serialization.json.*
 internal data class RemoteMovie(val name:String,val id:String,val type:String,val detail:String,val time:Long,
     val season:Int?=null, val episode:Int?=null, val finished:Boolean=false)
 internal class TvShelf(val library:List<RemoteMovie>,val watched:List<RemoteMovie>,val progress:List<RemoteMovie>,
-    val lists:JsonArray,val addons:List<String>,val refused:Set<String> = emptySet())
+    val lists:JsonArray,val addons:List<String>,val refused:Set<String> = emptySet(),
+    val savedRows:List<JsonObject> = emptyList(),val positionRows:List<JsonObject> = emptyList(),val seenRows:List<JsonObject> = emptyList())
 
 internal fun remoteMovie(row:JsonObject):RemoteMovie? {
     val name=row.str("name").ifBlank{row.str("title")}.take(180)
@@ -83,17 +84,20 @@ internal fun decodeShelf(bytes:ByteArray,slot:Int):TvShelf{
         val parsed=Json.parseToJsonElement(value)
         return (parsed as? JsonArray)?:((parsed as? JsonObject)?.get(field) as? JsonArray)?:JsonArray(emptyList())
     }
-    fun titles(key:String,field:String="items")=rows(key,field).mapNotNull{(it as? JsonObject)?.let(::remoteMovie)}
-        .sortedByDescending{it.time}
-    val library=titles("library")
-    val watched=titles("watched")
-    val progress=titles("watch_progress","entries")
+    fun objects(key:String,field:String="items")=rows(key,field).mapNotNull{it as? JsonObject}
+    fun List<JsonObject>.titles()=mapNotNull(::remoteMovie).sortedByDescending{it.time}
+    val savedRows=objects("library")
+    val seenRows=objects("watched")
+    val positionRows=objects("watch_progress","entries")
+    val library=savedRows.titles()
+    val watched=seenRows.titles()
+    val progress=positionRows.titles()
     val playlists=rows("playlists")
     val addons=rows("installed_addon_urls").mapNotNull{(it as? JsonPrimitive)?.contentOrNull}.distinct().filter{
         runCatching{val uri=java.net.URI(it);uri.scheme=="https" && !uri.host.isNullOrBlank() && uri.userInfo==null && uri.fragment==null}.getOrDefault(false)
     }
     val refused=rows("extras_refused").mapNotNull{(it as? JsonPrimitive)?.contentOrNull?.lowercase()}.toSet()
-    return TvShelf(library,watched,progress,playlists,addons,refused)
+    return TvShelf(library,watched,progress,playlists,addons,refused,savedRows,positionRows,seenRows)
 }
 
 internal suspend fun FriendClient.readShelf(known:JsonObject?=null):TvShelf?=withContext(Dispatchers.IO){

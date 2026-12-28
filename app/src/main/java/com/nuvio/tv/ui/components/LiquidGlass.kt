@@ -26,6 +26,7 @@ import androidx.compose.ui.graphics.asComposeRenderEffect
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
+import androidx.compose.ui.graphics.lerp
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -84,6 +85,9 @@ object Glass {
 /** The tint of a dark pane, for pages with no picture behind: the words stay easy to read. */
 val DarkGlass = Color(0xFF201F26)
 
+/** The main button at rest: deep pink glass under white words. The clear pink is kept for the button that has the focus. */
+val CandyRest = Color(0xFF8A4F66).copy(alpha = .58f)
+
 /** Makes this content the picture behind the glass. */
 fun Modifier.glassSource(backdrop: GlassBackdrop?): Modifier = if (backdrop == null || !Glass.bends) this else this
     .onGloballyPositioned { backdrop.origin = it.positionInWindow() }
@@ -105,7 +109,9 @@ fun Modifier.liquidGlass(
     onGloballyPositioned { place = it.positionInWindow() }.graphicsLayer().drawWithCache {
         val corner = radius.toPx().coerceAtMost(size.minDimension / 2)
         val line = 1.dp.toPx()
-        val body = Brush.verticalGradient(listOf(Color.White.copy(alpha = .17f), Color.White.copy(alpha = .09f)))
+        // Without a picture to bend, a dense tint is the colour of the pane itself.
+        val body = if (tint.alpha < .5f) Brush.verticalGradient(listOf(Color.White.copy(alpha = .17f), Color.White.copy(alpha = .09f)))
+        else Brush.verticalGradient(listOf(lerp(tint, Color.White.copy(alpha = tint.alpha), .16f), tint))
         val rim = Brush.linearGradient(
             0f to Color.White.copy(alpha = .42f),
             .45f to Color.White.copy(alpha = .08f),

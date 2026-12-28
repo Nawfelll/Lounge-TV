@@ -120,6 +120,7 @@ import com.nuvio.tv.ui.theme.NuvioTheme
 import com.nuvio.tv.ui.util.localizedContentType
 import com.nuvio.tv.ui.util.localizedGenreLabel
 import kotlinx.coroutines.delay
+import androidx.compose.ui.res.pluralStringResource
 import androidx.compose.ui.res.stringResource
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.TextStyle
@@ -129,8 +130,13 @@ private const val KEY_REPEAT_THROTTLE_MS = 80L
 
 private enum class LibraryViewMode {
     Saved,
+    Seen,
+    Watchlist,
+    Letterboxd,
     Cloud,
-    Servers
+    Servers;
+
+    val isFilms get() = this == Seen || this == Watchlist || this == Letterboxd
 }
 
 @Composable
@@ -144,6 +150,7 @@ private fun localizedTypeLabel(key: String): String = when (key.lowercase()) {
 fun LibraryScreen(
     viewModel: LibraryViewModel = hiltViewModel(),
     serversViewModel: LibraryServersViewModel = hiltViewModel(),
+    filmsViewModel: LibraryFilmsViewModel = hiltViewModel(),
     showBuiltInHeader: Boolean = true,
     onNavigateToDetail: (String, String, String?) -> Unit,
     onNavigateToCatalogSeeAll: (String, String, String) -> Unit = { _, _, _ -> },
@@ -161,8 +168,31 @@ fun LibraryScreen(
     val serverShelves by serversViewModel.shelves.collectAsState()
     val hasServers = servers.enabledConnections.isNotEmpty()
     val serversTitle = if (servers.enabledConnections.all { it.isDisk }) R.string.disk_title else R.string.library_source_servers
-    val viewModes = LibraryViewMode.entries.filter { it != LibraryViewMode.Servers || hasServers }
+    val imported by filmsViewModel.imported.collectAsState()
+    val filmTabs = remember(imported) { com.nawflix.friend.lbTabs(imported?.rows.orEmpty()) }
+    val viewModes = LibraryViewMode.entries.filter {
+        when (it) {
+            LibraryViewMode.Servers -> hasServers
+            LibraryViewMode.Watchlist -> "watchlist" in filmTabs
+            LibraryViewMode.Letterboxd -> filmTabs.isNotEmpty()
+            else -> true
+        }
+    }
     val viewMode = selectedViewMode.takeIf { it in viewModes } ?: LibraryViewMode.Saved
+    var selectedFilmTab by rememberSaveable { mutableStateOf("ratings") }
+    val filmTab = selectedFilmTab.takeIf { it in filmTabs } ?: filmTabs.keys.firstOrNull().orEmpty()
+    val films = rememberFilms(filmsViewModel, when (viewMode) {
+        LibraryViewMode.Seen -> "seen"
+        LibraryViewMode.Watchlist -> "watchlist"
+        LibraryViewMode.Letterboxd -> filmTab
+        else -> null
+    })
+    var review by remember(imported?.account) { mutableStateOf<com.nawflix.friend.FilmTile?>(null) }
+    val openFilm: (com.nawflix.friend.FilmTile, String) -> Unit = { film, id ->
+        review = null
+        onNavigateToDetail(id, film.type, null)
+    }
+    review?.let { ReviewDialog(it, filmsViewModel, openFilm) { review = null } }
     var activeCloudItem by remember { mutableStateOf<CloudLibraryItem?>(null) }
     var pendingCloudPlayback by remember { mutableStateOf<CloudLibraryPlaybackInfo?>(null) }
     var showCloudPlayerChoice by remember { mutableStateOf(false) }
@@ -372,6 +402,7 @@ fun LibraryScreen(
                     text = when {
                         viewMode == LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud).uppercase()
                         viewMode == LibraryViewMode.Servers -> stringResource(serversTitle).uppercase()
+                        viewMode.isFilms -> if (films.isEmpty()) "" else pluralStringResource(R.plurals.library_films_count, films.size, films.size)
                         uiState.sourceMode == LibrarySourceMode.TRAKT -> "TRAKT"
                         uiState.sourceMode == LibrarySourceMode.SIMKL -> "SIMKL"
                         uiState.sourceMode == LibrarySourceMode.MDBLIST -> "MDBLIST"
@@ -501,6 +532,7 @@ fun LibraryScreen(
                         uiState.sourceMode == LibrarySourceMode.SIMKL && !uiState.isTrackingAuthenticated -> stringResource(R.string.library_empty_simkl_not_auth_title)
                         uiState.sourceMode == LibrarySourceMode.TRAKT || uiState.sourceMode == LibrarySourceMode.MDBLIST -> stringResource(R.string.library_empty_trakt_title, selectedTypeLabel)
                         uiState.sourceMode == LibrarySourceMode.SIMKL -> stringResource(R.string.library_empty_simkl_title, selectedTypeLabel)
+                        uiState.selectedTypeTab == null || uiState.selectedTypeTab?.key == LibraryTypeTab.ALL_KEY -> stringResource(R.string.library_empty_all_title)
                         else -> stringResource(R.string.library_empty_local_title, selectedTypeLabel)
                     }
                     val subtitle = when {
@@ -513,7 +545,8 @@ fun LibraryScreen(
                     EmptyScreenState(
                         title = title,
                         subtitle = subtitle,
-                        icon = Icons.Default.BookmarkBorder
+                        icon = Icons.Default.BookmarkBorder,
+                        pose = com.nuvio.tv.ui.components.MokaPose.POPCORN
                     )
                 }
             }
@@ -546,6 +579,18 @@ fun LibraryScreen(
                     }
                 )
             }
+        } else if (viewMode.isFilms) {
+            libraryFilmsContent(
+                films = films,
+                tabs = if (viewMode == LibraryViewMode.Letterboxd) filmTabs else emptyMap(),
+                selectedTab = filmTab,
+                onTab = { selectedFilmTab = it },
+                posterCardStyle = posterCardStyle,
+                viewModel = filmsViewModel,
+                tabButton = { label, selected, onClick -> LibraryGlassButton(onClick = onClick, lit = selected) { Text(label) } },
+                onOpen = openFilm,
+                onRead = { review = it }
+            )
         } else if (viewMode == LibraryViewMode.Servers) {
             libraryServerContent(
                 shelves = serverShelves,
@@ -822,6 +867,9 @@ private fun LibraryViewModeRow(
                     Text(
                         text = when (mode) {
                             LibraryViewMode.Saved -> stringResource(R.string.library_source_saved)
+                            LibraryViewMode.Seen -> stringResource(R.string.library_source_seen)
+                            LibraryViewMode.Watchlist -> stringResource(R.string.library_source_watchlist)
+                            LibraryViewMode.Letterboxd -> "Letterboxd"
                             LibraryViewMode.Cloud -> stringResource(R.string.library_source_cloud)
                             LibraryViewMode.Servers -> stringResource(serversTitle)
                         }

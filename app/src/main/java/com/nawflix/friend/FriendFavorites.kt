@@ -11,7 +11,10 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawWithCache
+import androidx.compose.ui.geometry.Rect
 import androidx.compose.ui.graphics.*
+import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.semantics.*
 import androidx.compose.ui.text.TextStyle
@@ -78,8 +81,24 @@ private fun FilmMark(pick:Pick){
             style=TextStyle(color=Color.White,fontWeight=FontWeight.Bold,fontSize=15.sp,lineHeight=17.sp))
         if(posterUrl(key)!=null)AsyncImage(
             model="https://images.metahub.space/logo/medium/$key/img",contentDescription=pick.title,
-            modifier=Modifier.fillMaxSize(),alignment=Alignment.CenterStart,contentScale=ContentScale.Fit,
+            modifier=Modifier.fillMaxSize().logoOutline(),alignment=Alignment.CenterStart,contentScale=ContentScale.Fit,
             onSuccess={logo=true},onError={logo=false})
+    }
+}
+
+// Tint only the silhouette behind the logo, leaving its original colours intact.
+private fun Modifier.logoOutline()=drawWithCache {
+    val edge=.8.dp.toPx()
+    val bounds=Rect(-edge,-edge,size.width+edge,size.height+edge)
+    val paint=Paint().apply{colorFilter=ColorFilter.tint(Color.White.copy(alpha=.42f))}
+    onDrawWithContent {
+        drawContext.canvas.saveLayer(bounds,paint)
+        translate(left=-edge){this@onDrawWithContent.drawContent()}
+        translate(left=edge){this@onDrawWithContent.drawContent()}
+        translate(top=-edge){this@onDrawWithContent.drawContent()}
+        translate(top=edge){this@onDrawWithContent.drawContent()}
+        drawContext.canvas.restore()
+        drawContent()
     }
 }
 

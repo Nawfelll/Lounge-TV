@@ -14,7 +14,7 @@ import androidx.compose.ui.semantics.*
 import androidx.compose.ui.unit.dp
 import kotlin.math.*
 
-enum class MokaPose { OPEN, TICKET, DRAW, WELCOME, VERIFY, BUSY, OK, OOPS, PROJECTION }
+enum class MokaPose { OPEN, TICKET, DRAW, WELCOME, VERIFY, BUSY, OK, OOPS, PROJECTION, GALA, SLEEP, POPCORN, USHER }
 private val ink=Color(0xFF09090D)
 internal fun stepAt(t:Float,a:Float,b:Float):Float{
     val x=((t-a)/(b-a)).coerceIn(0f,1f)

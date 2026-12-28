@@ -9,6 +9,7 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.size
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.getValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
@@ -26,7 +27,8 @@ fun EmptyScreenState(
     subtitle: String? = null,
     icon: ImageVector? = null,
     modifier: Modifier = Modifier,
-    height: Dp = 400.dp
+    height: Dp = 400.dp,
+    pose: MokaPose = MokaPose.BUSY
 ) {
     Column(
         modifier = modifier
@@ -35,7 +37,11 @@ fun EmptyScreenState(
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.Center
     ) {
-        if (icon != null) {
+        if (Glass.on) {
+            val time by mokaClock(1450)
+            MokaFigure(time, pose, Modifier.size(if (height < 300.dp) 104.dp else 156.dp))
+            Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
+        } else if (icon != null) {
             Icon(
                 imageVector = icon,
                 contentDescription = null,
@@ -55,7 +61,7 @@ fun EmptyScreenState(
             Spacer(modifier = Modifier.height(NuvioTheme.spacing.sm))
             Text(
                 text = subtitle,
-                style = MaterialTheme.typography.bodyMedium,
+                style = MaterialTheme.typography.bodyLarge,
                 color = NuvioTheme.colors.TextSecondary
             )
         }

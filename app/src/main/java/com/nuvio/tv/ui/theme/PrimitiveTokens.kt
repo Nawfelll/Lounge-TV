@@ -36,11 +36,13 @@ object NuvioPrimitives {
     val amber500 = Color(0xFFFB8C00)
     val amber700 = Color(0xFFEF6C00)
     val amber300 = Color(0xFFFFA726)
-    val rose500 = Color(0xFFD81B60)
-    val rose700 = Color(0xFFC2185B)
-    val rose300 = Color(0xFFEC407A)
+    val rose500 = Color(0xFFF8CFDF)
+    val rose700 = Color(0xFFEFB5CC)
+    val rose300 = rose500
     val rating = Color(0xFFFFD700)
-    val error = Color(0xFFCF6679)
+    val error = Color(0xFFFFAB7A)
+    val ink = Color(0xFF17131A)
+    val onError = ink
     val warning = Color(0xFFFFB74D)
     val success = Color(0xFF4CAF50)
     val info = Color(0xFF29B6F6)

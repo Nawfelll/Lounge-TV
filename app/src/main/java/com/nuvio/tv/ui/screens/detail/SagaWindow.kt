@@ -53,13 +53,15 @@ import coil3.compose.AsyncImage
 import com.nuvio.tv.core.playlist.Saga
 import com.nuvio.tv.core.playlist.SagaFilm
 import com.nuvio.tv.core.playlist.SagaOrder
+import com.nuvio.tv.core.playlist.SagaSeries
+import com.nuvio.tv.core.playlist.contents
 import com.nuvio.tv.ui.components.DarkGlass
 import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.theme.NuvioMotion
 import com.nuvio.tv.ui.theme.NuvioTheme
 
-/** Opens the page of another film, from its IMDb number. */
-internal val LocalOpenFilm = staticCompositionLocalOf<(String) -> Unit> { {} }
+/** Opens the page of another film or series, from its IMDb number and its type. */
+internal val LocalOpenFilm = staticCompositionLocalOf<(String, String) -> Unit> { { _, _ -> } }
 
 private val Capsule = RoundedCornerShape(50)
 private val PosterShape = RoundedCornerShape(12.dp)
@@ -77,7 +79,11 @@ internal fun SagaWindow(
     onClose: () -> Unit,
     onOpen: (SagaFilm) -> Unit
 ) {
-    val order = saga.orders[chosen.coerceIn(0, saga.orders.lastIndex)]
+    val shows = remember(saga) { SagaSeries.count(saga) }
+    // From the page of a series, the series are already there.
+    var withSeries by remember(saga) { mutableStateOf(shows > 0 && saga.orders.first().films.none { it.id == here }) }
+    val orders = remember(saga, withSeries) { if (withSeries) SagaSeries.orders(saga) else saga.orders }
+    val order = orders[chosen.coerceIn(0, orders.lastIndex)]
     NuvioDialog(
         onDismiss = onClose,
         title = "",
@@ -108,7 +114,7 @@ internal fun SagaWindow(
                 val watched = order.films.count { it.id in seen }
                 Text(
                     listOfNotNull(
-                        "${order.films.size} films",
+                        order.contents(),
                         years.minOrNull()?.let { first -> if (first == years.max()) first else "$first à ${years.max()}" },
                         watched.takeIf { it > 0 }?.let { if (it == 1) "1 déjà vu" else "$it déjà vus" }
                     ).joinToString("  ·  "),
@@ -117,9 +123,18 @@ internal fun SagaWindow(
                 )
             }
         }
-        if (saga.orders.size > 1) {
-            Row(Modifier.padding(horizontal = 28.dp).background(Color.White.copy(alpha = .07f), Capsule).padding(4.dp).focusGroup()) {
-                saga.orders.forEachIndexed { index, each -> Pill(each.label, lit = index == chosen) { onChoose(index) } }
+        if (saga.orders.size > 1 || shows > 0) {
+            Row(
+                Modifier.padding(horizontal = 28.dp).focusGroup(),
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                if (saga.orders.size > 1) {
+                    Row(Modifier.background(Color.White.copy(alpha = .07f), Capsule).padding(4.dp)) {
+                        saga.orders.forEachIndexed { index, each -> Pill(each.label, lit = index == chosen) { onChoose(index) } }
+                    }
+                }
+                if (shows > 0) Pill(if (withSeries) "✓  Séries" else "＋  Séries", lit = withSeries, ground = .14f) { withSeries = !withSeries }
             }
         }
         Posters(order, here, seen, onOpen)
@@ -204,7 +219,7 @@ private fun Posters(order: SagaOrder, here: String?, seen: Set<String>, onOpen: 
                     overflow = TextOverflow.Ellipsis,
                     modifier = Modifier.padding(top = 7.dp)
                 )
-                Text(film.year, color = Color.White.copy(alpha = .5f), fontSize = 11.sp, lineHeight = 14.sp)
+                Text(if (film.isSeries) "Série · ${film.year}" else film.year, color = Color.White.copy(alpha = .5f), fontSize = 11.sp, lineHeight = 14.sp)
             }
         }
     }

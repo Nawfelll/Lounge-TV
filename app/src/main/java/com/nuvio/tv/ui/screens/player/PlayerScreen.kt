@@ -386,7 +386,7 @@ fun PlayerScreen(
             exitPlayer()
         } else if (shouldConfirmNextEpisodeOnEnd) {
             returnToDetailsFromEndPrompt()
-        } else if (uiState.error != null) {
+        } else if (uiState.error != null && !uiState.showSourcesPanel) {
             exitPlayerFromError()
         } else if (uiState.showAudioOverlay || uiState.showSubtitleOverlay) {
             viewModel.onEvent(PlayerEvent.OnDismissTransientOverlay)
@@ -1444,13 +1444,17 @@ fun PlayerScreen(
             torrentBufferingProgress = uiState.torrentBufferingProgress
         )
 
-        // Error state
-        if (uiState.error != null) {
+        // Error state. The list of versions opens above it, and Back returns to it.
+        if (uiState.error != null && !uiState.showSourcesPanel) {
             ErrorOverlay(
                 message = uiState.error!!,
                 showSwitchToMpvAction = uiState.showSwitchToMpvErrorAction &&
                     uiState.internalPlayerEngine != InternalPlayerEngine.MVP_PLAYER,
                 onSwitchToMpv = { viewModel.onEvent(PlayerEvent.OnSwitchToMpvPlayer) },
+                onOtherVersion = { viewModel.onEvent(PlayerEvent.OnShowSourcesPanel) }
+                    .takeIf { !uiState.currentVideoId.isNullOrBlank() },
+                onRetry = { viewModel.onEvent(PlayerEvent.OnRetry) }
+                    .takeIf { !uiState.currentStreamUrl.isNullOrBlank() },
                 showReportAction = uiState.playbackIssueReportsEnabled,
                 reportStatus = uiState.playbackIssueReportStatus,
                 reportId = uiState.playbackIssueReportId,
@@ -1897,7 +1901,7 @@ fun PlayerScreen(
 
         // Sources panel scrim
         AnimatedVisibility(
-            visible = uiState.showSourcesPanel && uiState.error == null,
+            visible = uiState.showSourcesPanel,
             enter = fadeIn(animationSpec = tween(120)),
             exit = fadeOut(animationSpec = tween(120))
 ) {
@@ -1910,7 +1914,7 @@ fun PlayerScreen(
 
         // Sources panel (slides in from right)
         AnimatedVisibility(
-            visible = uiState.showSourcesPanel && uiState.error == null,
+            visible = uiState.showSourcesPanel,
             enter = slideInHorizontally(
                 animationSpec = tween(220),
                 initialOffsetX = { it }
@@ -3359,6 +3363,7 @@ private fun ControlButton(
 ) {
     var isFocused by remember { mutableStateOf(false) }
 
+    com.nuvio.tv.ui.components.NamedButton(if (label == null) contentDescription else "") {
     IconButton(
         onClick = onClick,
         enabled = enabled,
@@ -3432,6 +3437,7 @@ private fun ControlButton(
                 modifier = Modifier.size(28.dp)
             )
         }
+    }
     }
 }
 
@@ -4131,6 +4137,8 @@ private fun ErrorOverlay(
     message: String,
     showSwitchToMpvAction: Boolean = false,
     onSwitchToMpv: (() -> Unit)? = null,
+    onOtherVersion: (() -> Unit)? = null,
+    onRetry: (() -> Unit)? = null,
     showReportAction: Boolean,
     reportStatus: PlaybackIssueReportStatus,
     reportId: String?,
@@ -4142,15 +4150,21 @@ private fun ErrorOverlay(
     val reportFocusRequester = remember { FocusRequester() }
     val mpvFocusRequester = remember { FocusRequester() }
     val onSwitchMpvAction = onSwitchToMpv.takeIf { showSwitchToMpvAction }
-    val targetFocusRequester = if (onSwitchMpvAction != null) mpvFocusRequester else exitFocusRequester
+    // The first button of the row is the one that gets the film going again.
+    val firstFocusRequester = remember { FocusRequester() }
+    val retryFocusRequester = remember { FocusRequester() }
+    val targetFocusRequester = when {
+        onOtherVersion != null -> firstFocusRequester
+        onSwitchMpvAction != null -> mpvFocusRequester
+        onRetry != null -> retryFocusRequester
+        else -> exitFocusRequester
+    }
+    val (plainMessage, detail) = remember(message) { splitPlayerError(message) }
 
-    var targetButtonPlaced by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    var mpvFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    var reportFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    var exitFocused by remember(onSwitchMpvAction != null) { mutableStateOf(false) }
-    val hasOverlayFocus = mpvFocused || reportFocused || exitFocused
+    var targetButtonPlaced by remember { mutableStateOf(false) }
+    var hasOverlayFocus by remember { mutableStateOf(false) }
 
-    LaunchedEffect(targetButtonPlaced, onSwitchMpvAction != null) {
+    LaunchedEffect(targetButtonPlaced, targetFocusRequester) {
         if (!targetButtonPlaced) return@LaunchedEffect
         val focused = targetFocusRequester.requestFocusAfterFrames(frames = 0)
         if (!focused) {
@@ -4189,9 +4203,9 @@ private fun ErrorOverlay(
             )
 
             Text(
-                text = message,
+                text = plainMessage ?: stringResource(R.string.player_error_plain),
                 style = MaterialTheme.typography.bodyLarge,
-                color = Color.White.copy(alpha = 0.7f),
+                color = Color.White.copy(alpha = 0.85f),
                 textAlign = TextAlign.Center,
                 modifier = Modifier
                     .padding(horizontal = NuvioTheme.spacing.xxl)
@@ -4223,21 +4237,34 @@ private fun ErrorOverlay(
             }
 
             Row(
-                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.lg),
+                modifier = Modifier
+                    .onFocusChanged { hasOverlayFocus = it.hasFocus }
+                    .onPlaced { targetButtonPlaced = true },
+                horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md),
                 verticalAlignment = Alignment.CenterVertically
             ) {
+                if (onOtherVersion != null) {
+                    PlayerOverlayButton(
+                        text = stringResource(R.string.player_error_other_version),
+                        onClick = onOtherVersion,
+                        primary = true,
+                        modifier = Modifier.focusRequester(firstFocusRequester)
+                    )
+                }
                 if (onSwitchMpvAction != null) {
                     PlayerOverlayButton(
                         text = stringResource(R.string.player_switch_to_mpv),
                         onClick = onSwitchMpvAction,
-                        primary = true,
-                        modifier = Modifier
-                            .focusRequester(mpvFocusRequester)
-                            .onPlaced { targetButtonPlaced = true }
-                            .onFocusChanged { mpvFocused = it.isFocused }
-                            .focusProperties {
-                                right = if (showReportAction) reportFocusRequester else exitFocusRequester
-                            }
+                        primary = onOtherVersion == null,
+                        modifier = Modifier.focusRequester(mpvFocusRequester)
+                    )
+                }
+                if (onRetry != null) {
+                    PlayerOverlayButton(
+                        text = stringResource(R.string.player_error_retry),
+                        onClick = onRetry,
+                        primary = onOtherVersion == null && onSwitchMpvAction == null,
+                        modifier = Modifier.focusRequester(retryFocusRequester)
                     )
                 }
                 if (showReportAction) {
@@ -4251,34 +4278,25 @@ private fun ErrorOverlay(
                         primary = false,
                         enabled = reportStatus != PlaybackIssueReportStatus.Sending &&
                             reportStatus != PlaybackIssueReportStatus.Sent,
-                        modifier = Modifier
-                            .focusRequester(reportFocusRequester)
-                            .onFocusChanged { reportFocused = it.isFocused }
-                            .focusProperties {
-                                if (onSwitchMpvAction != null) left = mpvFocusRequester
-                                right = exitFocusRequester
-                            }
+                        modifier = Modifier.focusRequester(reportFocusRequester)
                     )
                 }
                 PlayerOverlayButton(
                     text = stringResource(R.string.player_go_back),
                     onClick = onBack,
-                    primary = onSwitchMpvAction == null,
-                    modifier = Modifier
-                        .focusRequester(exitFocusRequester)
-                        .onPlaced {
-                            if (onSwitchMpvAction == null) targetButtonPlaced = true
-                        }
-                        .onFocusChanged { exitFocused = it.isFocused }
-                        .focusProperties {
-                            left = if (showReportAction) {
-                                reportFocusRequester
-                            } else if (onSwitchMpvAction != null) {
-                                mpvFocusRequester
-                            } else {
-                                FocusRequester.Default
-                            }
-                        }
+                    primary = onOtherVersion == null && onSwitchMpvAction == null && onRetry == null,
+                    modifier = Modifier.focusRequester(exitFocusRequester)
+                )
+            }
+            if (detail.isNotBlank()) {
+                Text(
+                    text = detail,
+                    style = MaterialTheme.typography.bodySmall,
+                    color = Color.White.copy(alpha = 0.5f),
+                    textAlign = TextAlign.Center,
+                    maxLines = 2,
+                    overflow = TextOverflow.Ellipsis,
+                    modifier = Modifier.padding(horizontal = NuvioTheme.spacing.xxl)
                 )
             }
         }

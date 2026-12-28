@@ -86,7 +86,7 @@ internal class FriendClient(
                 while (true) {
                     val n = it.read(buf)
                     if (n < 0) break
-                    if (result.length + n > (if(action=="f-lists" || action=="f-addons" || action=="f-addons-save")1100000 else 524288)) throw FriendError("Réponse Lounge invalide.")
+                    if (result.length + n > (if(action=="f-letterboxd" || action=="f-lists" || action=="f-addons" || action=="f-addons-save")1100000 else 524288)) throw FriendError("Réponse Lounge invalide.")
                     result.append(buf, 0, n)
                 }
                 result.toString()

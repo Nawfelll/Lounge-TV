@@ -51,7 +51,7 @@ internal fun FriendPage(repo:PartyRepository,identity:()->String?,load:(String)-
                     Box(Modifier.weight(1f)){com.nuvio.tv.ui.components.LoungeWordmark(pink,Modifier.width(136.dp))}
                     if(repo.available.collectAsState().value)
                         Button("Lounge Together",Modifier.focusRequester(focus),icon=Icons.Outlined.LiveTv){watch("")}
-                    else if(current!=null)Button("Réglages",Modifier.focusRequester(focus),icon=Icons.Outlined.Settings){settings()}
+                    else if(current!=null)Button("Paramètres",Modifier.focusRequester(focus),icon=Icons.Outlined.Settings){settings()}
                 }
                 if(current==null) {
                     Feature("arrakis","Tes amis sur Lounge","Sélectionne un profil local pour ouvrir Lounge.") {

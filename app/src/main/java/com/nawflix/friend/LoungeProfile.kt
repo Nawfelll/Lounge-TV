@@ -49,8 +49,13 @@ internal fun LoungeTabs(current:String,info:JsonObject,party:(()->Unit)?,open:(S
         val tabs:@Composable RowScope.(List<String>)->Unit={titles->
             titles.forEach{title->
                 if(title=="Profil" && !wrapped){
-                    Spacer(Modifier.weight(1f))
-                    if(party!=null)IconAction("Lounge Together",Icons.Outlined.LiveTv){party()}
+                    var togetherFocused by remember{mutableStateOf(false)}
+                    Box(Modifier.weight(1f),contentAlignment=Alignment.CenterEnd){
+                        if(togetherFocused)Short("Together",14,pink)
+                    }
+                    if(party!=null)Box(Modifier.onFocusChanged{togetherFocused=it.hasFocus}){
+                        IconAction("Lounge Together",Icons.Outlined.LiveTv){party()}
+                    }
                 }
                 val chosen=title==current
                 val source=remember{MutableInteractionSource()}

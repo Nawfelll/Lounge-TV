@@ -139,7 +139,8 @@ internal fun CinemaHomeContent(
     var featured by rememberSaveable { mutableIntStateOf(0) }
     val hero = selection[featured.coerceIn(0, count - 1)]
     val catalogRows = remember(state.catalogRows, recommended, state.continueWatchingItems.isEmpty(), Glass.old) {
-        val rows = recommended?.rows ?: state.catalogRows.filter { it.items.isNotEmpty() }
+        val rows = (recommended?.rows ?: state.catalogRows.filter { it.items.isNotEmpty() })
+            .filterNot { it.catalogName.startsWith(BECAUSE) && it.items.size < 4 }
         // A short page: the rows that are always there count too.
         val others = (if (state.continueWatchingItems.isEmpty()) 0 else 1) + (if (recommended == null) 1 else 0)
         if (Glass.old) rows else rows.take(HOME_ROWS - others)
@@ -147,7 +148,7 @@ internal fun CinemaHomeContent(
     val extreme = NawflixPerformance.extreme
     val rowLimit = if (extreme) 8 else if (potato) 12 else 24
     val resumeItems = state.continueWatchingItems.take(rowLimit)
-    // The first shelf peeks below the billboard: "Reprendre la lecture" when there is something to resume.
+    // The first shelf peeks below the billboard: "Continuer à regarder" when there is something to resume.
     val resumeFirst = resumeItems.isNotEmpty()
     val firstRowState = rememberLazyListState(cacheWindow = TilesAhead)
     val firstShelfSize = if (resumeFirst) resumeItems.size
@@ -208,10 +209,12 @@ internal fun CinemaHomeContent(
     val scrolledPastHero by remember {
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 }
     }
+    // The next session is announced over the billboard only, never over the shelves.
+    LaunchedEffect(scrolledPastHero) { com.nawflix.friend.reminderShown.value = !scrolledPastHero }
 
     val appendContinueShelf: LazyListScope.() -> Unit = {
         if (resumeItems.isNotEmpty()) {
-            shelf(CONTINUE_KEY, "Reprendre la lecture", firstRowState) {
+            shelf(CONTINUE_KEY, "Continuer à regarder", firstRowState) {
                 itemsIndexed(resumeItems) { index, item ->
                     val entry = firstRequesters.getOrNull(index)
                         ?.let { firstShelfModifier(it, focusHero) } ?: Modifier
@@ -223,6 +226,7 @@ internal fun CinemaHomeContent(
                             progress = item.progress.progressPercentage,
                             onClick = { leftFrom = CONTINUE_KEY + item.contentId(); onResume(item) },
                             onFocus = { firstFocused = index },
+                            subtitle = resumeSubtitle(item.progress.season, item.progress.episode, item.progress.position, item.progress.duration),
                             potato = potato,
                             modifier = tile
                         )
@@ -284,7 +288,8 @@ internal fun CinemaHomeContent(
         LaunchedEffect(picture) { picture?.let { tint.follow(it) } }
         if (tinted) Spacer(Modifier.fillMaxSize().drawBehind {
             // Potato: only once the picture is gone, so the screen is never filled twice.
-            if (!potato || scrolledPastHero) drawRect(tint.color)
+            // Under the shelves the colour of the film fades back to the dark of Lounge.
+            if (!potato || scrolledPastHero) drawRect(if (scrolledPastHero) androidx.compose.ui.graphics.lerp(PageColor, tint.color, .3f) else tint.color)
         })
         AsyncImage(
             model = model,
@@ -379,7 +384,7 @@ internal fun CinemaHomeContent(
                         Text("Votre prochaine séance", color = Color.White, fontSize = 20.sp, fontWeight = FontWeight.SemiBold)
                         Spacer(Modifier.height(6.dp))
                         Text(
-                            "Importez vos extensions pour composer votre cinéma.",
+                            "Importe tes extensions pour composer ton cinéma.",
                             color = Color.White.copy(alpha = .7f),
                             fontSize = 14.sp
                         )
@@ -592,7 +597,7 @@ private fun Hero(
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeroAction("▶  Regarder", keys(Key.DirectionLeft, onPrevious).focusRequester(heroEntry)) {
+                HeroAction("Voir la fiche", keys(Key.DirectionLeft, onPrevious).focusRequester(heroEntry)) {
                     onDetail(hero.id, hero.apiType, hero.sourceAddonBaseUrl.orEmpty())
                 }
                 HeroAction("＋  Ma liste", keys(Key.DirectionRight, onNext)) { onLibrary(hero) }
@@ -699,6 +704,16 @@ private fun HeroAction(label: String, modifier: Modifier = Modifier, onClick: ()
  * without recomposing or measuring anything.
  */
 @OptIn(ExperimentalTvMaterial3Api::class)
+/** "Saison 2 · Ép. 4 · 23 min restantes" */
+internal fun resumeSubtitle(season: Int?, episode: Int?, positionMs: Long, durationMs: Long): String? {
+    val left = ((durationMs - positionMs) / 60_000L).takeIf { durationMs > 0L && it > 0L }
+    return listOfNotNull(
+        season?.takeIf { episode != null }?.let { "Saison $it" },
+        episode?.let { "Ép. $it" },
+        left?.let { if (it >= 60) "${it / 60} h ${"%02d".format(it % 60)} restantes" else if (it == 1L) "1 min restante" else "$it min restantes" }
+    ).joinToString(" · ").ifBlank { null }
+}
+
 @Composable
 private fun CinemaTile(
     title: String,

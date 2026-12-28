@@ -161,11 +161,14 @@ internal fun HistoryHost(repo:PartyRepository,owner:()->String?,load:(String)->S
             Label(if(item.recorded) "Ta note rejoint ton historique Lounge." else "Noter ce film l’ajoute à ton historique Lounge.",14)
             Label("Les amis le verront si tu as activé le partage de l’historique.",13)
             if(sent){
-                Label("Note enregistrée   ★  $rating/5",16,pink)
+                Row(horizontalArrangement=Arrangement.spacedBy(12.dp),verticalAlignment=Alignment.CenterVertically) {
+                    Label("Note enregistrée   ★  $rating/5",16,pink)
+                    Button("Changer"){sent=false}
+                }
                 Column(Modifier.heightIn(max=209.dp).verticalScroll(rememberScrollState())) {
                     Ranking(FriendClient(friendDomain,item.key,{host.owner()==item.viewing.account},host.repo),false,0L,item.viewing.caption)
                 }
-            } else RatingStars(rating,first){ value ->
+            } else RatingStars(rating){ value ->
                 if(!busy) {
                     busy=true;rating=value
                     scope.launch {
@@ -177,7 +180,8 @@ internal fun HistoryHost(repo:PartyRepository,owner:()->String?,load:(String)->S
                 }
             }
             if(error.isNotBlank())Label(error,14,pink)
-            Button(if(sent)"Fermer" else "Passer",if(sent)Modifier.focusRequester(first) else Modifier){if(!busy)close()}
+            // OK pressed for the film a second too late must not give it one star.
+            Button(if(sent)"Fermer" else "Passer",Modifier.focusRequester(first)){if(!busy)close()}
             LaunchedEffect(item,sent){withFrameNanos{};runCatching{first.requestFocus()}}
         }
     }
@@ -317,6 +321,7 @@ internal fun HistoryPanel(client:FriendClient,scope:String,friendId:String="",ve
 
 
 // Appear on the home screen only for a confirmed or tentative booking.
+internal val reminderShown=MutableStateFlow(true)
 @Composable
 internal fun FriendReminder(){
     var next by remember{mutableStateOf<JsonObject?>(null)}
@@ -343,7 +348,8 @@ internal fun FriendReminder(){
             delay(1500)
         }
     }
-    next?.let{e->
+    val shown by reminderShown.collectAsState()
+    if(shown)next?.let{e->
         Column(Modifier.widthIn(max=300.dp).background(Color(0xE51A141E),RoundedCornerShape(14.dp)).padding(horizontal=16.dp,vertical=11.dp)){
             Short("Lounge   "+localDate(e.str("starts").toLong(),"EEE d MMM 'à' HH:mm"),13,pink)
             Short(e.str("film"),16)
