@@ -105,7 +105,7 @@ internal fun SettingsPane(info:JsonObject, section:String, select:(String)->Unit
 
                 Rule()
                 if(pending=="delete"){
-                    Label("Supprimer ton profil Lounge, tes amitiés et tes conseils sur tous tes appareils ? Le foyer Lounge et les autres Lounges restent en place.",15,pink)
+                    Label("Supprimer ton profil Lounge sur tous tes appareils ? Tes amis, ton historique, tes notes et la copie de ta bibliothèque gardée sur le serveur seront effacés pour de bon. Ce qui est enregistré ici reste, et les autres membres du foyer ne perdent rien.",15,pink)
                     ConfirmActions("Supprimer définitivement",{pending=""}){pending="";run("delete"){}}
                 }else QuietAction("Supprimer mon profil Lounge",Icons.Outlined.DeleteOutline){pending="delete"}
             }

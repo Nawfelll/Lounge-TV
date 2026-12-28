@@ -1236,9 +1236,6 @@ open class MainActivity : ComponentActivity() {
                                 currentRoute?.startsWith("player/") != true
                             ) {
                                 com.nuvio.tv.ui.components.XmasSnow()
-                                if (com.nuvio.tv.ui.components.Glass.old || (currentRoute == "home" && !isTrailerPlaying)) {
-                                    com.nuvio.tv.ui.components.XmasGarland()
-                                }
                             }
                             AmbientModeHost(
                                 controller = ambientIdleController,

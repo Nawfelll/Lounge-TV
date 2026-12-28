@@ -7,69 +7,21 @@ import androidx.compose.runtime.withFrameNanos
 import androidx.compose.runtime.mutableFloatStateOf
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.Canvas
-import androidx.compose.foundation.layout.fillMaxWidth
-import androidx.compose.foundation.layout.height
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
-import androidx.compose.runtime.getValue
-import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
-import androidx.compose.runtime.setValue
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
-import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.unit.dp
 import kotlinx.coroutines.delay
 import java.util.Calendar
-
-private val Bulbs = listOf(Color(0xFFF7A8C4), Color(0xFFFFD27A), Color(0xFF9BE3B1), Color(0xFF9CCBFF))
-private val Wire = Color(0xFF2F4A3A)
 
 /** Christmas decorations hang from the 1st of December to the 6th of January. */
 internal fun isChristmasSeason(): Boolean {
     val today = Calendar.getInstance()
     val month = today.get(Calendar.MONTH)
     return month == Calendar.DECEMBER || (month == Calendar.JANUARY && today.get(Calendar.DAY_OF_MONTH) <= 6)
-}
-
-/** A string of lights along the top of the screen. It never takes the focus. */
-@Composable
-fun XmasGarland(modifier: Modifier = Modifier) {
-    if (!remember { isChristmasSeason() }) return
-    var step by remember { mutableStateOf(0) }
-    // A change now and then rather than an animation on every frame.
-    LaunchedEffect(Unit) {
-        while (true) {
-            delay(900)
-            step++
-        }
-    }
-    Canvas(modifier.fillMaxWidth().height(26.dp)) {
-        val span = 120.dp.toPx()
-        val sag = 11.dp.toPx()
-        var start = 0f
-        var swag = 0
-        while (start < size.width) {
-            val wire = Path().apply {
-                moveTo(start, 0f)
-                quadraticTo(start + span / 2, sag * 2, start + span, 0f)
-            }
-            drawPath(wire, Wire, style = Stroke(1.5.dp.toPx()))
-            for (index in 1..4) {
-                val t = index / 5f
-                val bulb = Offset(start + span * t, 4 * sag * t * (1 - t) + 4.dp.toPx())
-                val number = swag * 4 + index
-                val color = Bulbs[number % Bulbs.size]
-                val lit = (number + step) % 2 == 0
-                if (lit) drawCircle(color.copy(alpha = .22f), 7.dp.toPx(), bulb)
-                drawCircle(color.copy(alpha = if (lit) 1f else .55f), 3.dp.toPx(), bulb)
-            }
-            start += span
-            swag++
-        }
-    }
 }
 
 /** One flake: where it starts, how big it is and how fast it falls. */

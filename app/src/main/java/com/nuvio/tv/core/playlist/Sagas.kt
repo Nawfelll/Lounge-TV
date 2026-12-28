@@ -84,10 +84,12 @@ object Sagas {
             film("tt0121765", "Star Wars: Episode II - Attack of the Clones", "2002"),
             film("tt0121766", "Star Wars: Episode III - Revenge of the Sith", "2005"),
             film("tt2488496", "Star Wars: Episode VII - The Force Awakens", "2015"),
+            film("tt3748528", "Rogue One: A Star Wars Story", "2016"),
             film("tt2527336", "Star Wars: Episode VIII - The Last Jedi", "2017"),
+            film("tt3778644", "Solo: A Star Wars Story", "2018"),
             film("tt2527338", "Star Wars: Episode IX - The Rise of Skywalker", "2019"),
         ),
-        listOf(4, 5, 6, 1, 2, 3, 7, 8, 9),
+        listOf(4, 5, 6, 10, 8, 1, 2, 3, 7, 9, 11),
         "Ordre de sortie (4, 5, 6 puis 1, 2, 3)",
         "Ordre de l'histoire (1, 2, 3, 4, 5, 6)",
     )

@@ -13,6 +13,7 @@ import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.SpanStyle
 import androidx.compose.ui.text.AnnotatedString
+import com.nuvio.tv.ui.components.CandyRest
 import com.nuvio.tv.ui.components.liquidGlass
 import com.nuvio.tv.ui.components.glassSource
 import com.nuvio.tv.ui.components.LocalGlassBackdrop
@@ -389,7 +390,7 @@ internal fun CinemaHomeContent(
                             fontSize = 14.sp
                         )
                         Spacer(Modifier.height(12.dp))
-                        HeroAction("Importer mes extensions", onClick = onImport)
+                        HeroAction("Importer mes extensions", main = true, onClick = onImport)
                     }
                 }
             }
@@ -597,7 +598,7 @@ private fun Hero(
             )
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
-                HeroAction("Voir la fiche", keys(Key.DirectionLeft, onPrevious).focusRequester(heroEntry)) {
+                HeroAction("Voir la fiche", keys(Key.DirectionLeft, onPrevious).focusRequester(heroEntry), main = true) {
                     onDetail(hero.id, hero.apiType, hero.sourceAddonBaseUrl.orEmpty())
                 }
                 HeroAction("＋  Ma liste", keys(Key.DirectionRight, onNext)) { onLibrary(hero) }
@@ -669,22 +670,29 @@ private fun NeighbourHint(arrow: String, name: String, side: Alignment.Horizonta
     }
 }
 
-/** White means focused, and nothing else: at rest every action is a quiet translucent block. */
+/** Same buttons as on the page of a film: deep pink glass for the main one, clear pink for the one that has the focus. */
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
-private fun HeroAction(label: String, modifier: Modifier = Modifier, onClick: () -> Unit) {
+private fun HeroAction(label: String, modifier: Modifier = Modifier, main: Boolean = false, onClick: () -> Unit) {
     val family = LocalTextStyle.current.fontFamily
     val accentRing = NuvioTheme.colors.Secondary.copy(alpha = .4f)
     Button(
         onClick = onClick,
-        modifier = modifier.liquidGlass(12.dp, LocalGlassBackdrop.current),
+        modifier = if (main && !Glass.old) modifier.liquidGlass(12.dp, LocalGlassBackdrop.current, CandyRest)
+        else modifier.liquidGlass(12.dp, LocalGlassBackdrop.current),
         colors = ButtonDefaults.colors(
-            containerColor = if (Glass.on) Color.Transparent else Color.White.copy(alpha = .16f),
+            containerColor = when {
+                Glass.on -> Color.Transparent
+                main && !Glass.old -> CandyRest
+                else -> Color.White.copy(alpha = .16f)
+            },
             contentColor = Color.White,
-            focusedContainerColor = Color.White,
-            focusedContentColor = Color(0xFF111216)
+            focusedContainerColor = if (Glass.old) Color.White else NuvioTheme.colors.Secondary.copy(alpha = if (Glass.on) .88f else 1f),
+            focusedContentColor = if (Glass.old) Color(0xFF111216) else NuvioTheme.colors.OnSecondary
         ),
-        border = ButtonDefaults.border(focusedBorder = Border(BorderStroke(3.dp, accentRing))),
+        border = ButtonDefaults.border(
+            focusedBorder = Border(BorderStroke(3.dp, if (Glass.old) accentRing else Color.White), shape = PrimaryButtonShape)
+        ),
         shape = ButtonDefaults.shape(shape = PrimaryButtonShape),
         scale = ButtonDefaults.scale(focusedScale = 1f)
     ) {

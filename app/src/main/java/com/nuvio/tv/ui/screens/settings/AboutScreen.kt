@@ -159,9 +159,16 @@ fun AboutSettingsContent(
                                 onClick = {
                                     val intent = Intent(
                                         Intent.ACTION_VIEW,
-                                        Uri.parse("https://nuvio.tv/privacy-policy")
+                                        Uri.parse("https://nawflix-duo.awflix--uo.workers.dev/site/confidentialite.html")
                                     )
-                                    context.startActivity(intent)
+                                    // A TV often has no browser.
+                                    runCatching { context.startActivity(intent) }.onFailure {
+                                        android.widget.Toast.makeText(
+                                            context,
+                                            "À lire sur ton téléphone : le site de Lounge, en bas de page, « Confidentialité »",
+                                            android.widget.Toast.LENGTH_LONG
+                                        ).show()
+                                    }
                                 }
                             )
 

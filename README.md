@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/lounge/lounge.svg" alt="Lounge pour Android TV · 3.0.5" width="100%"></p>
+<p align="center"><img src="docs/lounge/lounge.svg" alt="Lounge pour Android TV · 3.0.6" width="100%"></p>
 
 <h1 align="center">Ton cinéma chez toi. Tes amis à une pause près.</h1>
 
@@ -8,9 +8,9 @@
 
 ## Installer sur ton téléviseur, ta box ou ton projecteur
 
-**[Télécharger Lounge 3.0.5 pour Android TV · APK ARM](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.5/Lounge-3.0.5-Android-TV.apk)** · [Guide et nouveautés](CHANGELOG-3.0.5.md)
+**[Télécharger Lounge 3.0.6 pour Android TV · APK ARM](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.6/Lounge-3.0.6-Android-TV.apk)** · [Guide et nouveautés](CHANGELOG-3.0.6.md)
 
-**Lounge Server** te permet de lire les vidéos de ton [PC Windows](https://github.com/Nawfelll/Lounge-Desktop/releases/tag/v3.0.5) sur le même réseau local. Ouvre **Paramètres → Lounge Server** sur les deux appareils, puis compare les codes avant de valider l’association sur le PC.
+**Lounge Server** te permet de lire les vidéos de ton [PC Windows](https://github.com/Nawfelll/Lounge-Desktop/releases/tag/v3.0.6) sur le même réseau local. Ouvre **Paramètres → Lounge Server** sur les deux appareils, puis compare les codes avant de valider l’association sur le PC.
 
 1. Place l’APK sur ton appareil Android TV, puis ouvre-le depuis le gestionnaire de fichiers.
 2. Confirme l’installation sur le téléviseur. Pour une mise à jour depuis Nawflix 2.2.1, conserve l’application existante.

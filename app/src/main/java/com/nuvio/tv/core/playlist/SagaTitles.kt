@@ -41,6 +41,8 @@ internal val FrenchTitles: Map<String, String> = mapOf(
     "tt0080684" to "Star Wars : Épisode V - L'Empire contre-attaque",
     "tt0086190" to "Star Wars : Épisode VI - Le Retour du Jedi",
     "tt2488496" to "Star Wars : Épisode VII - Le Réveil de la Force",
+    "tt3748528" to "Rogue One : A Star Wars Story",
+    "tt3778644" to "Solo : A Star Wars Story",
     "tt2527336" to "Star Wars : Épisode VIII - Les Derniers Jedi",
     "tt2527338" to "Star Wars : Épisode IX - L'Ascension de Skywalker",
     "tt0120737" to "Le Seigneur des anneaux : La Communauté de l'anneau",
