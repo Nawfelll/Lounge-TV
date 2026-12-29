@@ -1,4 +1,4 @@
-<p align="center"><img src="docs/lounge/lounge.svg" alt="Lounge pour Android TV · 3.0.7" width="100%"></p>
+<p align="center"><img src="docs/lounge/lounge.svg" alt="Lounge pour Android TV · 3.0.8" width="100%"></p>
 
 <h1 align="center">Ton cinéma chez toi. Tes amis à une pause près.</h1>
 
@@ -8,7 +8,7 @@
 
 ## Installer sur ton téléviseur, ta box ou ton projecteur
 
-**[Télécharger Lounge 3.0.7 pour Android TV · APK ARM](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.7/Lounge-3.0.7-Android-TV.apk)** · [Guide et nouveautés](CHANGELOG-3.0.7.md)
+**[Télécharger Lounge 3.0.8 pour Android TV · APK ARM](https://github.com/Nawfelll/Lounge-TV/releases/download/v3.0.8/Lounge-3.0.8-Android-TV.apk)** · [Guide et nouveautés](CHANGELOG-3.0.8.md)
 
 **Lounge Server** te permet de lire les vidéos de ton [PC Windows](https://github.com/Nawfelll/Lounge-Desktop/releases/tag/v3.0.6) sur le même réseau local. Ouvre **Paramètres → Lounge Server** sur les deux appareils, puis compare les codes avant de valider l’association sur le PC.
 

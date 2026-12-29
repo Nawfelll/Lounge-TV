@@ -40,7 +40,7 @@ object DiskNames {
 
     private val YEAR = Regex("""(?<!\d)(19\d{2}|20\d{2})(?!\d)""")
     private val SITE = Regex("""(?i)^\s*(?:\[[^\]]*]|\(?\s*(?:www\.)?[a-z0-9-]+\.(?:com|net|org|pw|tv|fr|me|to|ws|cc|li|info)\s*\)?\s*[-_ ])\s*""")
-    private val BRACKETS = Regex("""\[[^\]]*]|\{[^}]*}|\([^)]*\)""")
+    private val BRACKETS = Regex("""\[[^\]]*]|\{[^}]*\}|\([^)]*\)""")
     private val CAMERA = Regex("""(?i)^(?:img|vid|dsc|dscn|mvi|gopr|gh\d\d|gx\d\d|dji|pxl|mov|whatsapp|screen|capture|record)[\s._-]*\d.*|^\d{6,}.*|^\d{4}-\d{2}-\d{2}.*""")
 
     /** Extras of a film or series, openings without credits included. "Family - Bonus" is not the film "Bonus Family". */
