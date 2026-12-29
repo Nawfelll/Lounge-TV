@@ -640,7 +640,7 @@ fun SearchScreen(
                     },
                     showVoiceSearch = isVoiceSearchAvailable,
                     isVoiceListening = isVoiceListening,
-                    voiceRmsLevel = voiceRmsLevel,
+                    voiceRmsLevel = { voiceRmsLevel },
                     onVoiceSearch = launchVoiceSearch,
                     onMoveToResults = {
                         // D-pad down from the text field is the user's confirmation that the
@@ -1173,7 +1173,7 @@ private fun SearchInputField(
     onSubmit: () -> Unit,
     showVoiceSearch: Boolean,
     isVoiceListening: Boolean,
-    voiceRmsLevel: Float,
+    voiceRmsLevel: () -> Float,
     onVoiceSearch: () -> Unit,
     onMoveToResults: () -> Unit,
     onOpenDiscover: () -> Unit,
@@ -1226,30 +1226,9 @@ private fun SearchInputField(
         if (showVoiceSearch) {
             val themeAccent = NuvioTheme.colors.Secondary
 
-            // Pulsating animation (constant rhythm while listening)
-            val pulseTransition = rememberInfiniteTransition(label = "voicePulse")
-            val pulseScale by pulseTransition.animateFloat(
-                initialValue = 1f,
-                targetValue = 1.35f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseScale"
-            )
-            val pulseAlpha by pulseTransition.animateFloat(
-                initialValue = 0.5f,
-                targetValue = 0f,
-                animationSpec = infiniteRepeatable(
-                    animation = tween(800, easing = LinearEasing),
-                    repeatMode = RepeatMode.Restart
-                ),
-                label = "pulseAlpha"
-            )
-
             // RMS-based ring — smoothly follows mic input level
             val animatedRms by animateFloatAsState(
-                targetValue = if (isVoiceListening) voiceRmsLevel else 0f,
+                targetValue = if (isVoiceListening) voiceRmsLevel() else 0f,
                 animationSpec = tween(100),
                 label = "rmsRing"
             )
@@ -1260,6 +1239,25 @@ private fun SearchInputField(
             ) {
                 // Layer 1: Pulsating ring (constant rhythm)
                 if (isVoiceListening) {
+                    val pulseTransition = rememberInfiniteTransition(label = "voicePulse")
+                    val pulseScale by pulseTransition.animateFloat(
+                        initialValue = 1f,
+                        targetValue = 1.35f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(800, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "pulseScale"
+                    )
+                    val pulseAlpha by pulseTransition.animateFloat(
+                        initialValue = 0.5f,
+                        targetValue = 0f,
+                        animationSpec = infiniteRepeatable(
+                            animation = tween(800, easing = LinearEasing),
+                            repeatMode = RepeatMode.Restart
+                        ),
+                        label = "pulseAlpha"
+                    )
                     Canvas(modifier = Modifier.matchParentSize()) {
                         val radius = (size.minDimension / 2f) * pulseScale
                         drawCircle(
@@ -1270,8 +1268,9 @@ private fun SearchInputField(
                 }
 
                 // Layer 2: RMS level ring (voice-reactive)
-                if (isVoiceListening && animatedRms > 0.01f) {
+                if (isVoiceListening) {
                     Canvas(modifier = Modifier.matchParentSize()) {
+                        if (animatedRms <= 0.01f) return@Canvas
                         val rmsRadius = (size.minDimension / 2f) * (1f + animatedRms * 0.35f)
                         drawCircle(
                             color = themeAccent.copy(alpha = 0.25f + animatedRms * 0.25f),

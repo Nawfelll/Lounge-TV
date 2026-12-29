@@ -6,9 +6,13 @@ import androidx.compose.ui.graphics.drawscope.*
 import androidx.compose.ui.graphics.vector.PathParser
 import kotlin.math.*
 
+internal const val MOKA_RUN_MS = 1500
+
+// Keep the full choreography on its original 3.05 second timeline.
+internal fun mokaIntroSeconds(elapsedMs:Long)=3.05f*(elapsedMs.coerceIn(0L,MOKA_RUN_MS.toLong()).toFloat()/MOKA_RUN_MS)
+
 // Ground space for the walk. The sole stays fixed in world coordinates during stance.
 // Across one beat the weight rolls from heel through the ankle and onto the toes.
-internal const val MOKA_RUN_MS = 3050
 private const val cadence = .355f
 private const val pi = 3.14159265f
 private val pinkFelt = Color(0xfff8cfdf)

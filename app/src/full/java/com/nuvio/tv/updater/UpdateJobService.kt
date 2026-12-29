@@ -56,7 +56,7 @@ class UpdateJobService : JobService() {
             try {
                 when (params.jobId) {
                     JOB_ID_CHECK, JOB_ID_CHECK_NOW -> checkAndDownload(entryPoint)
-                    JOB_ID_INSTALL -> installDownloaded(entryPoint)
+                    JOB_ID_INSTALL -> retry = installDownloaded(entryPoint)
                 }
             } catch (e: CancellationException) {
                 throw e
@@ -90,19 +90,22 @@ class UpdateJobService : JobService() {
         if (!VersionUtils.isRemoteNewer(update.tag, BuildConfig.VERSION_NAME)) return
         if (update.tag == preferences.ignoredTag.first()) return
 
-        downloadStore.download(update).getOrThrow()
+        downloadStore.downloadInBackground(channel, update)
         Log.d(TAG, "Downloaded ${update.tag} in the background")
         if (autoInstallEnabled) scheduleIdleInstall(applicationContext)
     }
 
-    private suspend fun installDownloaded(entryPoint: UpdateJobEntryPoint) {
+    // Ask JobScheduler to retry when idle if a film is still playing.
+    private suspend fun installDownloaded(entryPoint: UpdateJobEntryPoint): Boolean {
         val preferences = entryPoint.updatePreferences()
-        if (!canInstallSilently(applicationContext) || !preferences.autoInstallEnabled.first()) return
-        val (tag, apkFile) = entryPoint.updateDownloadStore().pendingInstall() ?: return
-        if (tag == preferences.ignoredTag.first()) return
+        if (!canInstallSilently(applicationContext) || !preferences.autoInstallEnabled.first()) return false
+        if (UpdatePlayback.active) return true
+        val (tag, apkFile) = entryPoint.updateDownloadStore().pendingInstall() ?: return false
+        if (tag == preferences.ignoredTag.first()) return false
         Log.d(TAG, "Installing $tag while the device is idle")
         preferences.setAutoInstalledTag(tag)
-        ApkInstaller.install(applicationContext, apkFile, background = true)
+        ApkInstaller.install(applicationContext, apkFile, tag, background = true)
+        return false
     }
 
     companion object {

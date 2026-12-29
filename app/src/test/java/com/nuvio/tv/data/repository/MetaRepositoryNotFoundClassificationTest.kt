@@ -151,6 +151,36 @@ class MetaRepositoryNotFoundClassificationTest {
         assertTrue(result is NetworkResult.Success)
     }
 
+    @Test
+    fun `an empty page is asked again past the cache`() = runTest {
+        val api = mockk<AddonApi>()
+        coEvery { api.getMeta(any()) } throws com.squareup.moshi.JsonDataException("Required value 'id' missing")
+        coEvery { api.getFreshMeta(any()) } returns Response.success(
+            com.nuvio.tv.data.remote.dto.MetaResponseDto(
+                meta = com.nuvio.tv.data.remote.dto.MetaDto(id = contentId, type = "movie", name = "Test Meta")
+            )
+        )
+        val repository = newRepository(api, addon("a"))
+
+        val result = repository.getMetaFromAllAddons("movie", contentId).last()
+
+        assertEquals("Test Meta", (result as NetworkResult.Success).data.name)
+        io.mockk.coVerify(exactly = 1) { api.getFreshMeta(any()) }
+    }
+
+    @Test
+    fun `an addon that stays broken is asked twice only`() = runTest {
+        val api = mockk<AddonApi>()
+        coEvery { api.getMeta(any()) } throws com.squareup.moshi.JsonDataException("broken")
+        coEvery { api.getFreshMeta(any()) } throws com.squareup.moshi.JsonDataException("broken")
+        val repository = newRepository(api, addon("a"))
+
+        val result = repository.getMetaFromAllAddons("movie", contentId).last()
+
+        assertNull((result as NetworkResult.Error).code)
+        io.mockk.coVerify(exactly = 1) { api.getFreshMeta(any()) }
+    }
+
     private fun notFound(): Response<com.nuvio.tv.data.remote.dto.MetaResponseDto> =
         Response.error(404, "".toResponseBody("application/json".toMediaType()))
 
@@ -186,6 +216,6 @@ class MetaRepositoryNotFoundClassificationTest {
         val addonRepository = mockk<AddonRepository>(relaxed = true) {
             every { getInstalledAddons() } returns flowOf(addons.toList())
         }
-        return MetaRepositoryImpl(context = context, api = api, addonRepository = addonRepository, serverCatalog = mockk(relaxed = true))
+        return MetaRepositoryImpl(context = context, api = api, addonRepository = addonRepository, serverCatalog = mockk(relaxed = true) { coEvery { storedMeta(any(), any()) } returns null })
     }
 }

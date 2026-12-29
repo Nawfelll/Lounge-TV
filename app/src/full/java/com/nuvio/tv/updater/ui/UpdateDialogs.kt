@@ -70,7 +70,7 @@ internal fun UpdateReleaseNotesDialog(
 
     NuvioDialog(
         onDismiss = onDismiss,
-        title = stringResource(R.string.update_release_notes),
+        title = releaseNotesLabel(),
         subtitle = update.title,
         width = 680.dp,
         suppressFirstKeyUp = false
@@ -187,59 +187,6 @@ internal fun UpdateUnknownSourcesDialog(
                 shape = ButtonDefaults.shape(RoundedCornerShape(50))
             ) {
                 Text(stringResource(R.string.update_close))
-            }
-        }
-    }
-}
-
-@Composable
-internal fun UpdateAvailableDialog(
-    update: AppUpdate,
-    onUpdate: () -> Unit,
-    onLater: () -> Unit
-) {
-    val updateFocusRequester = remember { FocusRequester() }
-
-    LaunchedEffect(update.tag) {
-        updateFocusRequester.requestFocusAfterFrames()
-    }
-
-    NuvioDialog(
-        onDismiss = onLater,
-        title = stringResource(R.string.update_startup_title),
-        subtitle = stringResource(R.string.update_startup_subtitle, update.tag),
-        width = 580.dp,
-        suppressFirstKeyUp = false
-    ) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
-        ) {
-            Button(
-                onClick = onUpdate,
-                modifier = Modifier.focusRequester(updateFocusRequester),
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.Secondary,
-                    focusedContainerColor = NuvioTheme.colors.SecondaryVariant,
-                    contentColor = NuvioTheme.colors.OnSecondary,
-                    focusedContentColor = NuvioTheme.colors.OnSecondaryVariant
-                ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(50))
-            ) {
-                Text(stringResource(R.string.update_startup_now))
-            }
-
-            Button(
-                onClick = onLater,
-                colors = ButtonDefaults.colors(
-                    containerColor = NuvioTheme.colors.BackgroundCard,
-                    focusedContainerColor = NuvioTheme.colors.FocusBackground,
-                    contentColor = NuvioTheme.colors.TextPrimary,
-                    focusedContentColor = NuvioTheme.colors.Primary
-                ),
-                shape = ButtonDefaults.shape(RoundedCornerShape(50))
-            ) {
-                Text(stringResource(R.string.update_startup_later))
             }
         }
     }

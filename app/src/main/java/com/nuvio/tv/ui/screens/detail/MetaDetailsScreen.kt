@@ -69,6 +69,7 @@ import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.ImageBitmap
 import androidx.compose.ui.graphics.asImageBitmap
+import androidx.compose.ui.graphics.CompositingStrategy
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.graphics.Paint
@@ -693,7 +694,11 @@ fun MetaDetailsScreen(
                             alignment = Alignment.TopEnd
                         )
                     }
-                    MetaDetailsSkeleton(backdropAware = !heroBackdropUrl.isNullOrBlank())
+                    val known = viewModel.known
+                    MetaDetailsSkeleton(
+                        backdropAware = !heroBackdropUrl.isNullOrBlank(),
+                        hero = known?.let { { KnownHero(it, uiState.showFullReleaseDate) } }
+                    )
                 }
             }
             uiState.error != null -> {
@@ -1994,7 +1999,9 @@ private fun MetaDetailsContent(
     }
     val availablePeopleTabs = remember(peopleTabItems) { peopleTabItems.map { it.tab } }
     val shouldSplitCollection = peopleTabItems.size > 3 && peopleTabItems.any { it.tab == PeopleSectionTab.COLLECTION }
-    val visiblePeopleTabItems = if (shouldSplitCollection) peopleTabItems.filterNot { it.tab == PeopleSectionTab.COLLECTION } else peopleTabItems
+    val visiblePeopleTabItems = remember(peopleTabItems, shouldSplitCollection) {
+        if (shouldSplitCollection) peopleTabItems.filterNot { it.tab == PeopleSectionTab.COLLECTION } else peopleTabItems
+    }
     val hasVisiblePeopleSection = visiblePeopleTabItems.isNotEmpty()
     val hasVisiblePeopleTabs = visiblePeopleTabItems.size > 1
     val commentsItemIndex = remember(
@@ -2077,7 +2084,7 @@ private fun MetaDetailsContent(
     val commentsSelectedModeFocusRequester =
         if (commentsMode == CommentsMode.EPISODE) commentsEpisodeModeFocusRequester else commentsTitleModeFocusRequester
 
-    val visiblePeopleTabsList = visiblePeopleTabItems.map { it.tab }
+    val visiblePeopleTabsList = remember(visiblePeopleTabItems) { visiblePeopleTabItems.map { it.tab } }
     LaunchedEffect(visiblePeopleTabsList, pendingRestoreType, shouldSplitCollection) {
         if (visiblePeopleTabsList.isEmpty() || activePeopleTab in visiblePeopleTabsList) return@LaunchedEffect
         if (pendingRestoreType == RestoreTarget.MORE_LIKE_THIS) return@LaunchedEffect
@@ -2719,7 +2726,6 @@ private fun MetaDetailsContent(
                 }
 
                 item(key = "cast_or_more_like", contentType = "horizontal_row") {
-                    val visiblePeopleTabsList = visiblePeopleTabItems.map { it.tab }
                     val visiblePeopleSection = if (hasVisiblePeopleTabs) {
                         activePeopleTab
                     } else {
@@ -2932,7 +2938,9 @@ private fun MetaDetailsContent(
                         titleModeFocusRequester = commentsTitleModeFocusRequester,
                         episodeModeFocusRequester = commentsEpisodeModeFocusRequester,
                         selectedEpisode = commentsEpisodeTarget,
-                        allEpisodes = meta.videos.filter { it.season != null && it.episode != null },
+                        allEpisodes = remember(meta.videos) {
+                            meta.videos.filter { it.season != null && it.episode != null }
+                        },
                         selectedSeason = selectedSeason,
                         availableSeasons = seasons,
                         isLoading = isCommentsLoading,
@@ -3336,6 +3344,10 @@ private fun BackdropLayer(
         animationSpec = tween(durationMillis = if (isScrolledPastHero) 300 else 800),
         label = "gradientFade"
     )
+    val fade = Modifier.graphicsLayer {
+        alpha = backdropAlphaState.value
+        compositingStrategy = CompositingStrategy.ModulateAlpha
+    }
     Box(modifier = Modifier.fillMaxSize()) {
         // Show hero backdrop from previous screen as persistent underlay
         // to prevent flash/re-render during navigation transition
@@ -3343,8 +3355,7 @@ private fun BackdropLayer(
             AsyncImage(
                 model = heroBackdropRequest,
                 contentDescription = null,
-                modifier = Modifier.fillMaxSize(),
-                alpha = backdropAlphaState.value,
+                modifier = Modifier.fillMaxSize().then(fade),
                 contentScale = ContentScale.Crop,
                 alignment = Alignment.TopEnd
             )
@@ -3352,8 +3363,7 @@ private fun BackdropLayer(
         AsyncImage(
             model = backdropRequest,
             contentDescription = null,
-            modifier = Modifier.fillMaxSize().glassSource(LocalGlassBackdrop.current),
-            alpha = backdropAlphaState.value,
+            modifier = Modifier.fillMaxSize().glassSource(LocalGlassBackdrop.current).then(fade),
             onSuccess = { showHeroBackdropUnderlay = false },
             contentScale = ContentScale.Crop,
             alignment = Alignment.TopEnd

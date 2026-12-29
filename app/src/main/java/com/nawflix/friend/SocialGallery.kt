@@ -42,14 +42,19 @@ internal fun Guide(index:Int,next:(Int)->Unit,finish:()->Unit){
     }
 }
 
+internal suspend fun recentFilms(client:FriendClient):List<JsonObject> =
+    client.call("f-history"){put("scope","feed");put("id","")}.rows("entries")
+        // One card per friend and title: six episodes of a series are one evening.
+        .distinctBy{it.str("name")+"/"+it.str("caption").substringBefore(" · S")}
+
 @Composable
-internal fun RecentlyWatched(client:FriendClient,revision:Long){
-    var entries by remember{mutableStateOf(emptyList<JsonObject>())}
+internal fun RecentlyWatched(client:FriendClient,token:String,revision:Long){
+    var entries by remember(token){mutableStateOf(LastLounge.filmsOf(token))}
     var detail by remember{mutableStateOf("")}
     LaunchedEffect(revision){
-        try{entries=client.call("f-history"){put("scope","feed");put("id","")}.rows("entries")
-            // One card per friend and title: six episodes of a series are one evening.
-            .distinctBy{it.str("name")+"/"+it.str("caption").substringBefore(" · S")}}
+        // The page opened on what it showed last: the "state" call under way brings the next revision.
+        if(revision==0L && entries.isNotEmpty())return@LaunchedEffect
+        try{entries=recentFilms(client);LastLounge.keepFilms(token,entries)}
         catch(e:CancellationException){throw e}
         catch(_:Exception){entries=emptyList()}
     }

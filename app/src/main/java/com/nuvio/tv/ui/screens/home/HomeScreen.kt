@@ -74,6 +74,9 @@ private data class HomePosterOptionsTarget(
 
 private const val HOME_STABLE_GATE_TIMEOUT_MS = 5_000L
 
+internal fun isHomeProgressReady(continueWatchingEnabled: Boolean, initialCwResolved: Boolean): Boolean =
+    !continueWatchingEnabled || initialCwResolved
+
 @OptIn(ExperimentalTvMaterial3Api::class)
 @Composable
 fun HomeScreen(
@@ -171,24 +174,25 @@ fun HomeScreen(
         }
     }
 
+    val progressReady = isHomeProgressReady(uiState.continueWatchingEnabled, initialCwResolved)
     LaunchedEffect(
         uiState.isLoading,
+        uiState.installedAddonsCount,
         hasCatalogContent,
         hasCollectionContent,
         hasHeroContent,
-        initialCwResolved,
+        progressReady,
         modernPresentationReady
     ) {
         // Track that addons are known (even if isLoading flipped too fast to catch).
         if (uiState.installedAddonsCount > 0) {
             catalogLoadingStarted = true
         }
-        // Wait until catalog loading has completed with content AND the CW
-        // pipeline has completed its first emission.
+        // Only a visible Continue Watching row needs to settle before initial focus.
         if (!homeStableGateReleased &&
             catalogLoadingStarted &&
             !uiState.isLoading &&
-            initialCwResolved &&
+            progressReady &&
             modernPresentationReady &&
             // When addons are installed, require at least one catalog row.
             (hasCatalogContent || uiState.installedAddonsCount == 0)
@@ -244,6 +248,9 @@ fun HomeScreen(
     ReportDrawnWhen { !showStartupLoader }
 
     val startupLoadingState = LocalStartupLoadingState.current
+    if (!showHomeContentWithAnimation && uiState.layoutPreferencesReady && uiState.homeLayout == HomeLayout.MODERN) {
+        PreloadCinemaHero(viewModel, uiState, allowFallback = homeStableGateReleased && hasAnyContent)
+    }
     val showHomeLoader = shouldShowHomeStartupLoader(
         loading = showStartupLoader,
         sharedSplashEnabled = LocalStartupSplashEnabled.current,

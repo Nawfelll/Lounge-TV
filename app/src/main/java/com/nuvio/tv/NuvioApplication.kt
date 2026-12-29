@@ -1,6 +1,5 @@
 package com.nuvio.tv
 
-import android.app.ActivityManager
 import android.app.Application
 import android.content.Context
 import android.os.Build
@@ -32,6 +31,7 @@ import com.nuvio.tv.data.local.ImagePerformancePreferences
 import com.nuvio.tv.data.local.SentrySettingsDataStore
 import com.nuvio.tv.data.mediaserver.ServerUserStateProjection
 import com.nuvio.tv.data.simkl.SimklAnimeIdPreferenceHolder
+import dagger.Lazy
 import dagger.hilt.android.HiltAndroidApp
 import okhttp3.Cookie
 import okhttp3.CookieJar
@@ -46,8 +46,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
 
     @Inject lateinit var startupSyncService: StartupSyncService
     @Inject lateinit var androidTvChannelSyncService: AndroidTvChannelSyncService
-    @Inject lateinit var sentrySettingsDataStore: SentrySettingsDataStore
-    @Inject lateinit var imagePerformancePreferences: ImagePerformancePreferences
+    @Inject lateinit var sentrySettingsDataStore: Lazy<SentrySettingsDataStore>
+    @Inject lateinit var imagePerformancePreferences: Lazy<ImagePerformancePreferences>
     @Inject lateinit var simklAnimeIdPreferenceHolder: SimklAnimeIdPreferenceHolder
     @Inject lateinit var serverUserStateProjection: ServerUserStateProjection
 
@@ -92,7 +92,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         super.onCreate()
         UiSounds.init(this)
         // Crash reporting costs RAM and startup time; skip it on low-RAM devices.
-        if (!NawflixPerformance.potato) SentryInitializer.start(this, sentrySettingsDataStore)
+        if (!NawflixPerformance.potato) SentryInitializer.start(this, sentrySettingsDataStore.get())
         PluginRuntimeHooks.onApplicationCreate(this)
         // The Android TV launcher channel is not worth its background work in extreme mode.
         if (!NawflixPerformance.extreme) androidTvChannelSyncService.start()
@@ -108,8 +108,8 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         val potato = NawflixPerformance.potato
         val imageOkHttpClient by lazy {
             val imageDispatcher = okhttp3.Dispatcher().apply {
-                maxRequests = if (potato) 6 else 32
-                maxRequestsPerHost = if (potato) 3 else 16
+                maxRequests = if (potato) 16 else 32
+                maxRequestsPerHost = if (potato) 8 else 16
             }
             OkHttpClient.Builder()
                 .dispatcher(imageDispatcher)
@@ -137,6 +137,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
         return ImageLoader.Builder(this)
             .components {
                 add(CustomPosterFallbackInterceptor())
+                add(com.nuvio.tv.core.image.RightSizedImageInterceptor())
                 if (Build.VERSION.SDK_INT >= 28) {
                     add(AnimatedImageDecoder.Factory())
                 } else {
@@ -156,10 +157,7 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 )
             }
             .memoryCache {
-                val activityManager = getSystemService(Context.ACTIVITY_SERVICE) as ActivityManager
-                val memoryInfo = ActivityManager.MemoryInfo()
-                activityManager.getMemoryInfo(memoryInfo)
-                val totalRamMb = memoryInfo.totalMem / (1024 * 1024)
+                val totalRamMb = NawflixPerformance.totalRamMb
                 // Low-RAM devices (≤2GB): use 0.15 — larger cache reduces GC pressure
                 // from rapid bitmap eviction during scrolling.
                 // Mid-range devices (≤3GB): use 0.20 for decent image caching.
@@ -172,13 +170,13 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                 }
                 MemoryCache.Builder().apply {
                     // Potato: a small fixed cache keeps the heap free for the UI and the player.
-                    if (potato) maxSizeBytes(20 * 1024 * 1024) else maxSizePercent(context, cachePercent)
+                    if (potato) maxSizeBytes(32 * 1024 * 1024) else maxSizePercent(context, cachePercent)
                 }.build()
             }
             .diskCache {
                 DiskCache.Builder()
                     .directory(cacheDir.resolve("image_cache").toOkioPath())
-                    .maxSizeBytes((if (potato) 100L else 200L) * 1024 * 1024)
+                    .maxSizeBytes(200L * 1024 * 1024)
                     .build()
             }
             // Send decoded images to the GPU between two frames instead of during the one that shows them.
@@ -192,11 +190,11 @@ class NuvioApplication : Application(), SingletonImageLoader.Factory {
                     (result?.image as? coil3.BitmapImage)?.bitmap?.prepareToDraw()
                 }
             })
-            .crossfade(if (potato) 0 else 200)
+            .crossfade(if (potato) 0 else 120)
             .precision(coil3.size.Precision.INEXACT)
             .allowHardware(false)
-            .allowRgb565(potato || imagePerformancePreferences.rgb565Enabled)
-            .bitmapFactoryMaxParallelism(if (potato) 1 else 4)
+            .allowRgb565(potato || imagePerformancePreferences.get().rgb565Enabled)
+            .bitmapFactoryMaxParallelism(if (potato) 2 else 4)
             .build()
     }
 }

@@ -10,6 +10,8 @@ import androidx.compose.animation.core.tween
 import androidx.compose.foundation.Canvas
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
+import androidx.compose.foundation.border
+import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
@@ -36,6 +38,9 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusProperties
+import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -44,12 +49,15 @@ import androidx.compose.ui.graphics.StrokeCap
 import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.luminance
 import androidx.compose.ui.graphics.vector.ImageVector
+import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.res.stringResource
+import androidx.compose.ui.semantics.Role
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextDirection
 import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
+import androidx.core.os.ConfigurationCompat
 import androidx.tv.material3.Border
 import androidx.tv.material3.Button
 import androidx.tv.material3.ButtonDefaults
@@ -68,7 +76,27 @@ import com.nuvio.tv.updater.model.AppUpdate
 private const val AUTO_DISMISS_MS = 20_000
 
 @Composable
+private fun isFrench(): Boolean =
+    ConfigurationCompat.getLocales(LocalConfiguration.current)[0]?.language == "fr"
+
+@Composable
+internal fun releaseNotesLabel(): String =
+    if (isFrench()) "Nouveautés" else stringResource(R.string.update_release_notes)
+
+@Composable
+private fun updateActionLabel(downloaded: Boolean): String = stringResource(
+    when {
+        isFrench() -> R.string.update_startup_now
+        downloaded -> R.string.update_install
+        else -> R.string.update_download
+    }
+)
+
+@Composable
 internal fun UpdateBanner(
+    modifier: Modifier,
+    bannerRequester: FocusRequester,
+    onLeave: () -> Unit,
     state: UpdateUiState,
     update: AppUpdate,
     isInstalledUpdate: Boolean,
@@ -94,6 +122,21 @@ internal fun UpdateBanner(
     val progressAlpha = if (lightAccent) 0.18f else 1f
     val dividerColor = NuvioTheme.colors.Border
     var bannerHasFocus by remember { mutableStateOf(false) }
+    var mainFocused by remember { mutableStateOf(false) }
+    val notes = remember { FocusRequester() }
+    val close = remember { FocusRequester() }
+    val activate: () -> Unit = {
+        when {
+            isInstalledUpdate -> onShowReleaseNotes()
+            state.isDownloading || state.isInstalling -> Unit
+            state.downloadedApkPath != null -> onInstall()
+            else -> onDownload()
+        }
+    }
+    val dismiss: () -> Unit = {
+        if (bannerHasFocus) onLeave()
+        onDismiss()
+    }
     val subtitle = when {
         isInstalledUpdate -> stringResource(R.string.update_installed_automatically)
         state.errorMessage != null -> state.errorMessage
@@ -102,6 +145,7 @@ internal fun UpdateBanner(
             (state.downloadProgress * 100).toInt().coerceIn(0, 100)
         )
         state.isDownloading -> stringResource(R.string.update_preparing_download)
+        state.isInstalling -> stringResource(R.string.update_preparing_install)
         state.downloadedApkPath != null -> stringResource(R.string.update_download_complete)
         else -> stringResource(R.string.update_available)
     }
@@ -111,8 +155,16 @@ internal fun UpdateBanner(
     ).joinToString(separator = " • ")
 
     Box(
-        modifier = Modifier
+        modifier = modifier
             .fillMaxWidth()
+            .focusRequester(bannerRequester)
+            .onFocusChanged {
+                bannerHasFocus = it.hasFocus
+                mainFocused = it.isFocused
+            }
+            .focusProperties { right = notes }
+            .clickable(role = Role.Button, onClick = activate)
+            .then(if (mainFocused) Modifier.border(2.dp, NuvioTheme.colors.FocusRing) else Modifier)
             .drawBehind {
                 drawRect(containerColor)
                 if (progress > 0f) {
@@ -132,7 +184,6 @@ internal fun UpdateBanner(
         Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .onFocusChanged { bannerHasFocus = it.hasFocus }
                 .heightIn(min = 76.dp)
                 .padding(horizontal = 32.dp, vertical = 10.dp),
             verticalAlignment = Alignment.CenterVertically,
@@ -192,21 +243,19 @@ internal fun UpdateBanner(
 
             UpdateBannerIconButton(
                 icon = Icons.Default.Info,
-                contentDescription = stringResource(R.string.update_release_notes),
+                contentDescription = releaseNotesLabel(),
                 onClick = onShowReleaseNotes,
-                enabled = update.notes.isNotBlank()
+                modifier = Modifier.focusRequester(notes).focusProperties {
+                    left = bannerRequester
+                    right = close
+                }
             )
 
             // An update installed automatically has nothing left to download or install.
             if (!isInstalledUpdate) {
                 Button(
-                    onClick = {
-                        when {
-                            state.isDownloading -> Unit
-                            state.downloadedApkPath != null -> onInstall()
-                            else -> onDownload()
-                        }
-                    },
+                    onClick = activate,
+                    modifier = Modifier.focusProperties { canFocus = false },
                     enabled = state.isDownloading ||
                         state.downloadedApkPath != null ||
                         state.isUpdateAvailable,
@@ -222,28 +271,27 @@ internal fun UpdateBanner(
                     Text(
                         text = when {
                             state.isDownloading -> stringResource(R.string.update_downloading_ellipsis)
-                            state.downloadedApkPath != null -> stringResource(R.string.update_install)
                             state.errorMessage != null -> stringResource(R.string.action_retry)
-                            else -> stringResource(R.string.update_download)
+                            else -> updateActionLabel(state.downloadedApkPath != null)
                         },
                         fontWeight = FontWeight.SemiBold
                     )
                 }
             }
 
-            if (!state.isDownloading) {
-                if (isInstalledUpdate) {
-                    AutoDismissCloseButton(
-                        paused = autoDismissPaused || bannerHasFocus,
-                        onDismiss = onDismiss
-                    )
-                } else {
-                    UpdateBannerIconButton(
-                        icon = Icons.Default.Close,
-                        contentDescription = stringResource(R.string.update_close),
-                        onClick = onDismiss
-                    )
-                }
+            if (isInstalledUpdate) {
+                AutoDismissCloseButton(
+                    paused = autoDismissPaused || bannerHasFocus,
+                    modifier = Modifier.focusRequester(close).focusProperties { left = notes },
+                    onDismiss = dismiss
+                )
+            } else {
+                UpdateBannerIconButton(
+                    icon = Icons.Default.Close,
+                    contentDescription = stringResource(R.string.update_close),
+                    modifier = Modifier.focusRequester(close).focusProperties { left = notes },
+                    onClick = dismiss
+                )
             }
         }
     }
@@ -252,7 +300,7 @@ internal fun UpdateBanner(
 // Closes the "updated" banner by itself. A ring around the X empties over the time left; it pauses while the banner has
 // focus or the release notes are open, so the banner never closes under the user.
 @Composable
-private fun AutoDismissCloseButton(paused: Boolean, onDismiss: () -> Unit) {
+private fun AutoDismissCloseButton(modifier: Modifier, paused: Boolean, onDismiss: () -> Unit) {
     val remaining = remember { Animatable(1f) }
     val currentOnDismiss by rememberUpdatedState(onDismiss)
     var closeFocused by remember { mutableStateOf(false) }
@@ -279,6 +327,7 @@ private fun AutoDismissCloseButton(paused: Boolean, onDismiss: () -> Unit) {
         UpdateBannerIconButton(
             icon = Icons.Default.Close,
             contentDescription = stringResource(R.string.update_close),
+            modifier = modifier,
             onClick = onDismiss
         )
         // The focused button grows and changes colour, and the timer is paused then, so the ring steps aside.
@@ -302,12 +351,11 @@ private fun UpdateBannerIconButton(
     icon: ImageVector,
     contentDescription: String,
     onClick: () -> Unit,
-    enabled: Boolean = true
+    modifier: Modifier = Modifier
 ) {
     IconButton(
         onClick = onClick,
-        enabled = enabled,
-        modifier = Modifier.size(44.dp),
+        modifier = modifier.size(44.dp),
         colors = IconButtonDefaults.colors(
             containerColor = NuvioTheme.colors.BackgroundCard,
             focusedContainerColor = NuvioTheme.colors.Secondary,

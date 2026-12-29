@@ -28,14 +28,11 @@ internal fun VerificationHeader(stage:String,heading:String,detail:String="",lar
             horizontalArrangement=Arrangement.spacedBy(if(small)4.dp else if(large)28.dp else 12.dp)){
             Crossfade(pose,modifier=Modifier.size(if(small)92.dp else if(large)236.dp else 106.dp)
                 .semantics{contentDescription="Moka"},animationSpec=tween(165),label="Moka accompagne la connexion"){action->
-                if(action==MokaPose.BUSY){
-                    val tick by rememberInfiniteTransition(label="Vérification").animateFloat(
+                val tick=if(action==MokaPose.BUSY){
+                    rememberInfiniteTransition(label="Vérification").animateFloat(
                         0f,5f,infiniteRepeatable(tween(5000,easing=LinearEasing)),label="Attente")
-                    MokaFigure(tick,action,Modifier.fillMaxSize())
-                }else{
-                    val tick by mokaClock(1220)
-                    MokaFigure(tick,action,Modifier.fillMaxSize())
-                }
+                }else mokaClock(1220)
+                MokaFigure({tick.value},action,Modifier.fillMaxSize())
             }
             Column(Modifier.weight(1f),verticalArrangement=Arrangement.spacedBy(7.dp)){
                 Label(heading,if(small)21 else if(large)36 else 25,Color.White,true)

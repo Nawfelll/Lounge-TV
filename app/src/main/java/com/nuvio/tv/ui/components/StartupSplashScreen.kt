@@ -31,13 +31,13 @@ import com.nuvio.tv.ui.theme.NuvioPrimitives
 import com.nuvio.tv.ui.theme.NuvioTheme
 
 @Composable
-fun NawflixSplashScreen(modifier: Modifier = Modifier) {
+fun NawflixSplashScreen(modifier: Modifier = Modifier, onIntroFinished: () -> Unit = {}) {
     LaunchedEffect(Unit) { if (!com.nuvio.tv.core.perf.NawflixPerformance.extreme) UiSounds.playIntro() }
     // Colour of the last session: the theme is still loading when the intro starts.
     val context = LocalContext.current
     val fallback = NuvioTheme.colors.Secondary to NuvioTheme.colors.OnSecondary
     val (accent, onAccent) = remember { BrandColors.read(context) ?: fallback }
-    NawflixIntro(accent, onAccent, modifier.fillMaxSize())
+    NawflixIntro(accent, onAccent, modifier.fillMaxSize(), onIntroFinished)
 }
 
 /** Remembers the theme colours so that the next intro opens directly in the right one. */

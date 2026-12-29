@@ -33,7 +33,7 @@ internal fun FriendPage(repo:PartyRepository,identity:()->String?,load:(String)-
     val focus=remember{FocusRequester()}
     LaunchedEffect(Unit){
         if(tv){withFrameNanos{};runCatching{focus.requestFocus()}}
-        while(isActive){delay(800);owner=identity()}
+        while(isActive){delay(800);FriendPresence.awaitForeground();owner=identity()}
     }
     val current=owner
     var access by remember(current){mutableStateOf(current!=null && FriendAccess.read(load(friendStore(current)))!=null)}

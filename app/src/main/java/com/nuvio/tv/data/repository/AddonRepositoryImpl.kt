@@ -134,9 +134,7 @@ class AddonRepositoryImpl(
     private var manifestRefreshJob: Job? = null
     private val manifestRefreshLock = Any()
 
-    init {
-        syncScope.launch { loadManifestCacheFromDisk() }
-    }
+    private val manifestCacheLoad = syncScope.launch { loadManifestCacheFromDisk() }
 
     private fun isCacheStale(): Boolean =
         clock() - lastManifestRefreshAttemptTime > MANIFEST_CACHE_TTL_MS
@@ -204,7 +202,6 @@ class AddonRepositoryImpl(
             synchronized(manifestCacheLock) {
                 manifestCache.putAll(cached)
             }
-            bumpManifestCacheRevision()
             Log.d(TAG, "Loaded ${cached.size} cached manifests from disk")
         } catch (e: Exception) {
             Log.w(TAG, "Failed to load manifest cache from disk", e)
@@ -238,6 +235,8 @@ class AddonRepositoryImpl(
                     return@flow
                 }
 
+                // A cold disk read must not look like a cache miss and start redundant requests.
+                manifestCacheLoad.join()
                 val enabledByUrl = enabledStates.mapKeys { (url, _) -> canonicalizeUrl(url) }
                 val cached = urls.mapNotNull { url ->
                     val canonical = canonicalizeUrl(url)

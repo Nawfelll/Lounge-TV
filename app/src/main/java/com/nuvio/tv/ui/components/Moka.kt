@@ -28,8 +28,18 @@ fun mokaClock(ms:Int):State<Float>{
 }
 
 @Composable
-fun MokaIntro(modifier:Modifier){
-    val t by mokaClock(MOKA_RUN_MS)
+fun MokaIntro(modifier:Modifier,onFinished:()->Unit={}){
+    val finish by rememberUpdatedState(onFinished)
+    var t by remember{mutableFloatStateOf(0f)}
+    LaunchedEffect(Unit){
+        // Use real frame time even when the TV shortens ordinary Compose animations.
+        val start=withFrameNanos{it}
+        do{
+            val elapsedMs=withFrameNanos{(it-start)/1_000_000L}
+            t=mokaIntroSeconds(elapsedMs)
+        }while(elapsedMs<MOKA_RUN_MS)
+        finish()
+    }
     MokaOpening(t,modifier)
 }
 
@@ -55,7 +65,13 @@ fun MokaOpening(t:Float,modifier:Modifier){
 
 @Composable
 fun MokaFigure(t:Float,pose:MokaPose,modifier:Modifier){
+    MokaFigure({t},pose,modifier)
+}
+
+@Composable
+internal fun MokaFigure(time:()->Float,pose:MokaPose,modifier:Modifier){
     Canvas(modifier){
+        val t=time()
         val m=MokaStep(t,pose)
         val k=min(size.width,size.height)/158f
         val shift=if(pose==MokaPose.WELCOME)stepAt(t,.05f,.38f)*k*12 else 0f

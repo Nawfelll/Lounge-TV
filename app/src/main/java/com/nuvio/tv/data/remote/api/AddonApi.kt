@@ -7,6 +7,7 @@ import com.nuvio.tv.data.remote.dto.StreamResponseDto
 import com.nuvio.tv.data.remote.dto.SubtitleResponseDto
 import retrofit2.Response
 import retrofit2.http.GET
+import retrofit2.http.Headers
 import retrofit2.http.Url
 
 interface AddonApi {
@@ -19,6 +20,11 @@ interface AddonApi {
 
     @GET
     suspend fun getMeta(@Url metaUrl: String): Response<MetaResponseDto>
+
+    /** The same page, asked to the addon again: a broken answer may be kept on the disk for a day. */
+    @GET
+    @Headers("Cache-Control: no-cache")
+    suspend fun getFreshMeta(@Url metaUrl: String): Response<MetaResponseDto>
 
     @GET
     suspend fun getStreams(@Url streamUrl: String): Response<StreamResponseDto>

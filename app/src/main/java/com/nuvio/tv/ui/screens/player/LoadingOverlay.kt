@@ -48,10 +48,14 @@ import coil3.request.crossfade
 import androidx.compose.ui.platform.LocalContext
 import com.nuvio.tv.ui.components.Glass
 import com.nuvio.tv.ui.components.LoadingIndicator
+import com.nuvio.tv.ui.components.animatedFillMaxWidth
 import androidx.compose.ui.res.stringResource
 import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import com.nuvio.tv.R
+
+internal fun loadingPulseVisible(showLogo: Boolean, progress: Float?, title: String?): Boolean =
+    if (showLogo) progress == null else !title.isNullOrBlank()
 
 @Composable
 fun LoadingOverlay(
@@ -82,16 +86,18 @@ fun LoadingOverlay(
             animationSpec = tween(durationMillis = 700, delayMillis = 400, easing = LinearEasing),
             label = "loadingLogoAlpha"
         )
-        val infiniteTransition = rememberInfiniteTransition(label = "loadingLogoPulse")
-        val logoScale by infiniteTransition.animateFloat(
-            initialValue = 1f,
-            targetValue = 1.04f,
-            animationSpec = infiniteRepeatable(
-                animation = tween(durationMillis = 2000, easing = LinearEasing),
-                repeatMode = RepeatMode.Reverse
-            ),
-            label = "loadingLogoScale"
-        )
+        val pulseVisible = loadingPulseVisible(showLogo, progress, title)
+        val logoScale = if (pulseVisible) {
+            rememberInfiniteTransition(label = "loadingLogoPulse").animateFloat(
+                initialValue = 1f,
+                targetValue = 1.04f,
+                animationSpec = infiniteRepeatable(
+                    animation = tween(durationMillis = 2000, easing = LinearEasing),
+                    repeatMode = RepeatMode.Reverse
+                ),
+                label = "loadingLogoScale"
+            )
+        } else null
         val backdropRequest = remember(context, backdropUrl) {
             backdropUrl?.takeIf { it.isNotBlank() }?.let { url ->
                 ImageRequest.Builder(context)
@@ -178,8 +184,8 @@ fun LoadingOverlay(
                                     .graphicsLayer {
                                         alpha = if (isLogoFillActive) 0.25f else logoAlpha
                                         if (!isLogoFillActive) {
-                                            scaleX = logoScale
-                                            scaleY = logoScale
+                                            scaleX = logoScale?.value ?: 1f
+                                            scaleY = scaleX
                                         }
                                     },
                                 contentScale = ContentScale.Fit
@@ -216,8 +222,8 @@ fun LoadingOverlay(
                                 .padding(horizontal = NuvioTheme.spacing.xl)
                                 .graphicsLayer {
                                     alpha = logoAlpha
-                                    scaleX = logoScale
-                                    scaleY = logoScale
+                                    scaleX = logoScale?.value ?: 1f
+                                    scaleY = scaleX
                                 }
                         )
                     } else {
@@ -285,7 +291,7 @@ fun LoadingOverlay(
                             ) {
                                 Box(
                                     modifier = Modifier
-                                        .fillMaxWidth(animatedProgress)
+                                        .animatedFillMaxWidth { animatedProgress }
                                         .height(NuvioTheme.spacing.xs)
                                         .background(
                                             color = Color.White.copy(alpha = 0.85f),

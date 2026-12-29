@@ -136,6 +136,17 @@ class MetaRepositoryImpl @Inject constructor(
     private val inFlightAddonMeta = ConcurrentHashMap<String, Deferred<MetaLookupResult>>()
     private val inFlightPrimaryMeta = ConcurrentHashMap<String, Deferred<Meta?>>()
 
+    /**
+     * Addons sometimes answer 200 with an empty page. OkHttp keeps that answer as long as a good one,
+     * so the film would stay unavailable until it expires: ask once more, past the cache.
+     */
+    private suspend fun askMeta(url: String): retrofit2.Response<com.nuvio.tv.data.remote.dto.MetaResponseDto> =
+        try {
+            api.getMeta(url)
+        } catch (_: com.squareup.moshi.JsonDataException) {
+            api.getFreshMeta(url)
+        }
+
     override fun getMeta(
         addonBaseUrl: String,
         type: String,
@@ -204,7 +215,7 @@ class MetaRepositoryImpl @Inject constructor(
         val deferred = inFlightMeta.getOrPut(cacheKey) {
             repositoryScope.async {
                 try {
-                    val response = api.getMeta(url)
+                    val response = askMeta(url)
                     if (response.isSuccessful) {
                         val metaDto = response.body()?.meta ?: return@async null
                         val meta = metaDto.toDomain(context.getString(R.string.episodes_episode))
@@ -330,7 +341,7 @@ class MetaRepositoryImpl @Inject constructor(
                 attemptedAddonNames += addon.displayName
                 val url = buildMetaUrl(addon.baseUrl, requestedType, id)
                 try {
-                    val response = api.getMeta(url)
+                    val response = askMeta(url)
                     if (response.isSuccessful) {
                         val metaDto = response.body()?.meta
                         if (metaDto != null) {
@@ -418,7 +429,7 @@ class MetaRepositoryImpl @Inject constructor(
                         loopAddonNames += addon.displayName
                         attempted++
                         try {
-                            val response = api.getMeta(url)
+                            val response = askMeta(url)
                             if (response.isSuccessful) {
                                 val metaDto = response.body()?.meta
                                 if (metaDto != null) {
@@ -547,7 +558,7 @@ class MetaRepositoryImpl @Inject constructor(
         val deferred = inFlightPrimaryMeta.getOrPut(cacheKey) {
             repositoryScope.async {
                 try {
-                    val response = api.getMeta(url)
+                    val response = askMeta(url)
                     if (response.isSuccessful) {
                         val metaDto = response.body()?.meta ?: return@async null
                         val meta = metaDto.toDomain(context.getString(R.string.episodes_episode))

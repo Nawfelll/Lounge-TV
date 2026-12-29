@@ -24,13 +24,14 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
         val background = intent.getBooleanExtra(EXTRA_BACKGROUND, false)
         val withDexMetadata = intent.getBooleanExtra(EXTRA_WITH_DEX_METADATA, false)
         val apkFile = intent.getStringExtra(EXTRA_APK_PATH)?.let(::File)
+        val tag = intent.getStringExtra(EXTRA_TAG)
         val message = intent.getStringExtra(PackageInstaller.EXTRA_STATUS_MESSAGE)
         Log.i(TAG, "Session $sessionId status=$status background=$background dm=$withDexMetadata message=$message")
 
         when (status) {
             PackageInstaller.STATUS_SUCCESS -> Unit
             PackageInstaller.STATUS_PENDING_USER_ACTION -> {
-                if (background) {
+                if (background || UpdatePlayback.active || tag == null) {
                     runCatching { context.packageManager.packageInstaller.abandonSession(sessionId) }
                 } else {
                     confirmationIntent(intent)?.let { confirm ->
@@ -38,16 +39,24 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
                     }
                 }
             }
-            else -> retryAfterFailure(context, apkFile, background, withDexMetadata)
+            else -> if (tag != null && !UpdatePlayback.active) {
+                retryAfterFailure(context, apkFile, tag, background, withDexMetadata)
+            }
         }
     }
 
-    private fun retryAfterFailure(context: Context, apkFile: File?, background: Boolean, withDexMetadata: Boolean) {
+    private fun retryAfterFailure(
+        context: Context,
+        apkFile: File?,
+        tag: String,
+        background: Boolean,
+        withDexMetadata: Boolean
+    ) {
         if (apkFile == null || !apkFile.exists()) return
         runCatching {
             when {
-                withDexMetadata -> ApkInstaller.install(context, apkFile, background, withDexMetadata = false)
-                !background -> ApkInstaller.launchSystemInstaller(context, apkFile)
+                withDexMetadata -> ApkInstaller.install(context, apkFile, tag, background, withDexMetadata = false)
+                !background -> ApkInstaller.launchSystemInstaller(context, apkFile, tag)
             }
         }.onFailure { Log.w(TAG, "Update install retry failed", it) }
     }
@@ -61,6 +70,7 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
         }
 
     companion object {
+        private const val EXTRA_TAG = "com.nuvio.tv.updater.TAG"
         private const val EXTRA_APK_PATH = "com.nuvio.tv.updater.APK_PATH"
         private const val EXTRA_BACKGROUND = "com.nuvio.tv.updater.BACKGROUND"
         private const val EXTRA_WITH_DEX_METADATA = "com.nuvio.tv.updater.WITH_DEX_METADATA"
@@ -69,10 +79,12 @@ class UpdateInstallResultReceiver : BroadcastReceiver() {
             context: Context,
             sessionId: Int,
             apkFile: File,
+            tag: String,
             background: Boolean,
             withDexMetadata: Boolean
         ): PendingIntent {
             val intent = Intent(context, UpdateInstallResultReceiver::class.java)
+                .putExtra(EXTRA_TAG, tag)
                 .putExtra(EXTRA_APK_PATH, apkFile.absolutePath)
                 .putExtra(EXTRA_BACKGROUND, background)
                 .putExtra(EXTRA_WITH_DEX_METADATA, withDexMetadata)

@@ -21,7 +21,7 @@ class BaselineProfileGenerator {
 
     @Test
     fun generate() {
-        val targetPackage = "com.nuvio.tv"
+        val targetPackage = "fr.nawfel.cinema"
         rule.collect(
             packageName = targetPackage,
             includeInStartupProfile = true

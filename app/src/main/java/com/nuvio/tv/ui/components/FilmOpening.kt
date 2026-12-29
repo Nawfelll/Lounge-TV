@@ -30,11 +30,24 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalWindowInfo
 import androidx.compose.ui.unit.Constraints
 import androidx.compose.ui.unit.dp
+import android.content.Context
+import coil3.SingletonImageLoader
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.crossfade
 import com.nuvio.tv.core.perf.NawflixPerformance
+import com.nuvio.tv.core.network.NetworkResult
 import com.nuvio.tv.domain.model.MetaPreview
+import com.nuvio.tv.domain.repository.MetaRepository
+import dagger.hilt.EntryPoint
+import dagger.hilt.InstallIn
+import dagger.hilt.android.EntryPointAccessors
+import dagger.hilt.components.SingletonComponent
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.Job
+import kotlinx.coroutines.SupervisorJob
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withTimeoutOrNull
@@ -45,16 +58,65 @@ object FilmOpening {
     internal class Pressed(val bounds: Rect, val small: String?, val big: String?, val at: Long)
 
     private const val FRESH_MS = 1_500L
+    private const val REST_MS = 450L
     private var pressed: Pressed? = null
     private val imdbId = Regex("tt\\d+")
 
+    /** What the home already knows of the film whose page is opening. */
+    private var known: MetaPreview? = null
+
+    fun know(film: MetaPreview) {
+        known = film
+    }
+
+    fun known(id: String): MetaPreview? = known?.takeIf { it.id == id }
+
     fun press(place: LayoutCoordinates?, film: MetaPreview, small: String?) {
+        know(film)
         pressed = null
         val bounds = place?.takeIf { it.isAttached }?.boundsInRoot() ?: return
         if (bounds.isEmpty) return
-        val big = film.background?.takeIf { it.isNotBlank() }
-            ?: film.id.takeIf(imdbId::matches)?.let { "https://images.metahub.space/background/medium/$it/img" }
-        pressed = Pressed(bounds, small, big, System.currentTimeMillis())
+        pressed = Pressed(bounds, small, bigPicture(film), System.currentTimeMillis())
+    }
+
+    private fun bigPicture(film: MetaPreview): String? = film.background?.takeIf { it.isNotBlank() }
+        ?: film.id.takeIf(imdbId::matches)?.let { "https://images.metahub.space/background/medium/$it/img" }
+
+    private val scope by lazy { CoroutineScope(SupervisorJob() + Dispatchers.Main.immediate) }
+    private var expected: Job? = null
+
+    @EntryPoint
+    @InstallIn(SingletonComponent::class)
+    interface Pages {
+        fun metas(): MetaRepository
+    }
+
+    /** The focus rests on [film]: its page may be opened next, so its text and large picture are made ready. */
+    fun expect(context: Context, film: MetaPreview) {
+        expected?.cancel()
+        val app = context.applicationContext
+        expected = scope.launch {
+            delay(REST_MS)
+            // The repository keeps the page, and shares the request with the page when it opens before the answer.
+            if (imdbId.matches(film.id)) launch(Dispatchers.IO) {
+                runCatching {
+                    EntryPointAccessors.fromApplication(app, Pages::class.java).metas()
+                        .getMetaFromAllAddons(film.apiType, film.id).first { it !is NetworkResult.Loading }
+                }
+            }
+            if (NawflixPerformance.extreme) return@launch
+            val big = bigPicture(film) ?: return@launch
+            val screen = app.resources.displayMetrics
+            SingletonImageLoader.get(app).enqueue(bigRequest(app, big, screen.widthPixels, screen.heightPixels))
+        }
+    }
+
+    /** Light devices: the same smaller picture as the page of the film, so it is only read once. */
+    internal fun bigRequest(context: Context, url: String, width: Int, height: Int): ImageRequest {
+        val light = NawflixPerformance.potato
+        return ImageRequest.Builder(context).data(url).crossfade(false)
+            .size((if (light) minOf(width, 1280) else width).coerceAtLeast(1), (if (light) minOf(height, 720) else height).coerceAtLeast(1))
+            .build()
     }
 
     internal fun latest(): Pressed? = pressed?.takeIf { System.currentTimeMillis() - it.at < FRESH_MS }
@@ -143,14 +205,7 @@ private fun MovingPoster(move: Move, onDone: () -> Unit) {
     }
 
     val bigRequest = remember(film.big, screen) {
-        film.big?.let {
-            ImageRequest.Builder(context).data(it).crossfade(false)
-                .apply {
-                    // Light devices: the same smaller picture as the page behind, so it is only read once.
-                    if (light) size(minOf(screen.width, 1280).coerceAtLeast(1), minOf(screen.height, 720).coerceAtLeast(1))
-                    else size(screen.width.coerceAtLeast(1), screen.height.coerceAtLeast(1))
-                }.build()
-        }
+        film.big?.let { FilmOpening.bigRequest(context, it, screen.width, screen.height) }
     }
     val smallRequest = remember(film.small) {
         ImageRequest.Builder(context).data(film.small ?: film.big).crossfade(false)

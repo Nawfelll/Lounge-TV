@@ -210,9 +210,9 @@ fun LibraryScreen(
     val visibleItemIndexByKey = remember(visibleItemKeys) {
         visibleItemKeys.withIndex().associate { (index, key) -> key to index }
     }
-    val posterFocusRequesters = remember(visibleItemKeys) {
-        visibleItemKeys.associateWith { FocusRequester() }
-    }
+    val posterFocusRequesters = remember(visibleItemKeys) { mutableMapOf<String, FocusRequester>() }
+    fun posterRequester(key: String): FocusRequester =
+        posterFocusRequesters.getOrPut(key) { FocusRequester() }
     val layoutDirection = LocalLayoutDirection.current
     val firstVisiblePosterKey = visibleItemKeys.firstOrNull()
     val firstVisibleCardKey = visibleItemKeys.let { keys ->
@@ -266,10 +266,10 @@ fun LibraryScreen(
         if (!uiState.isLoading && pendingPrimaryFocus) {
             val restoreKey = lastFocusedPosterKey
             val restoreIndex = restoreKey?.let { visibleItemIndexByKey[it] }
-            val restoreRequester = restoreKey?.let { posterFocusRequesters[it] }
 
             var focused = false
-            if (restoreIndex != null && restoreRequester != null) {
+            if (restoreIndex != null && restoreKey != null) {
+                val restoreRequester = posterRequester(restoreKey)
                 if (gridState.firstVisibleItemIndex == 0 && gridState.firstVisibleItemScrollOffset == 0) {
                     runCatching { gridState.scrollToItem(restoreIndex) }
                 }
@@ -297,9 +297,7 @@ fun LibraryScreen(
         runCatching { gridState.scrollToItem(0) }
         var focused = false
         repeat(6) {
-            focused = posterFocusRequesters[targetKey]
-                ?.let { requester -> runCatching { requester.requestFocus() }.isSuccess }
-                ?: false
+            focused = runCatching { posterRequester(targetKey).requestFocus() }.isSuccess
             if (focused) return@LaunchedEffect
             delay(24)
         }
@@ -364,11 +362,8 @@ fun LibraryScreen(
             .fillMaxSize()
             .focusRestorer {
                 val lastKey = lastFocusedPosterKey
-                (if (lastKey != null && lastKey in posterFocusRequesters) {
-                    posterFocusRequesters[lastKey]
-                } else {
-                    posterFocusRequesters[firstVisibleCardKey]
-                }) ?: FocusRequester()
+                val target = lastKey?.takeIf { it in visibleItemIndexByKey } ?: firstVisibleCardKey
+                target?.let { posterRequester(it) } ?: FocusRequester()
             }
             .onPreviewKeyEvent { event ->
                 val native = event.nativeKeyEvent
@@ -561,7 +556,7 @@ fun LibraryScreen(
                     item = previewForLongPress,
                     posterCardStyle = posterCardStyle,
                     isWatched = if (isSeries) item.id in watchedSeriesIds else item.id in watchedMovieIds,
-                    focusRequester = posterFocusRequesters[focusKey],
+                    focusRequester = posterRequester(focusKey),
                     showLabel = true,
                     onFocused = {
                         lastFocusedPosterKey = focusKey

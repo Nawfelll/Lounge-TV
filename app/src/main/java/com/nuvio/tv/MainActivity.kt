@@ -120,6 +120,7 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.core.os.ConfigurationCompat
 import androidx.core.splashscreen.SplashScreen.Companion.installSplashScreen
+import androidx.core.view.doOnPreDraw
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.lifecycle.lifecycleScope
 import androidx.metrics.performance.JankStats
@@ -382,9 +383,14 @@ open class MainActivity : ComponentActivity() {
 
         PluginRuntimeHooks.onActivityCreate(this)
 
-        window?.decorView?.post {
-            val snapshot = com.nuvio.tv.core.player.DisplayCapabilities.detect(this)
-            com.nuvio.tv.core.player.DisplayCapabilities.logSummary(snapshot)
+        // A post before attachment can run before the first traversal. Nothing here may slow the first frame.
+        window?.decorView?.doOnPreDraw { view ->
+            view.post {
+                if (isDestroyed) return@post
+                if (savedInstanceState == null) com.nuvio.tv.ui.screens.home.OpeningBackdrop.preload(this)
+                val snapshot = com.nuvio.tv.core.player.DisplayCapabilities.detect(this)
+                com.nuvio.tv.core.player.DisplayCapabilities.logSummary(snapshot)
+            }
         }
 
         // Extract extras set by the Continue Watching launcher channel preview programs.
@@ -1186,12 +1192,11 @@ open class MainActivity : ComponentActivity() {
 
                     val updateViewModel: UpdateViewModel = hiltViewModel(this@MainActivity)
                     val updateState by updateViewModel.uiState.collectAsState()
-                    val updateBannerState = updateState.copy(
-                        showBanner = updateState.showBanner && currentRoute?.startsWith("player/") != true
-                    )
-
                     UpdateBannerHost(
-                        state = updateBannerState,
+                        state = updateState,
+                        navController = navController,
+                        externalPlaybackTracker = externalPlaybackTracker,
+                        onReturn = updateViewModel::onReturn,
                         onDismissBanner = updateViewModel::dismissBanner,
                         onDownload = updateViewModel::downloadUpdate,
                         onInstall = updateViewModel::installUpdateOrRequestPermission,
@@ -1232,11 +1237,6 @@ open class MainActivity : ComponentActivity() {
                             LaunchedEffect(isTrailerPlaying) {
                                 if (!isTrailerPlaying) ambientIdleController.onInteraction()
                             }
-                            if (!com.nuvio.tv.core.perf.NawflixPerformance.potato &&
-                                currentRoute?.startsWith("player/") != true
-                            ) {
-                                com.nuvio.tv.ui.components.XmasSnow()
-                            }
                             AmbientModeHost(
                                 controller = ambientIdleController,
                                 allowed = currentRoute?.startsWith("player/") != true &&
@@ -1263,10 +1263,6 @@ open class MainActivity : ComponentActivity() {
                         destination = startupDestination
                     )
                     var introPlaying by remember { mutableStateOf(!com.nuvio.tv.core.perf.NawflixPerformance.extreme) }
-                    LaunchedEffect(Unit) {
-                        delay(3_050L)
-                        introPlaying = false
-                    }
                     val animatedSplashAlpha by animateFloatAsState(
                         targetValue = if (showSplash || introPlaying) 1f else 0f,
                         animationSpec = tween(if (showSplash || introPlaying) 0 else 160),
@@ -1283,7 +1279,8 @@ open class MainActivity : ComponentActivity() {
                     }
                     if (splashAlpha > 0f) {
                         com.nuvio.tv.ui.components.NawflixSplashScreen(
-                            modifier = Modifier.graphicsLayer { alpha = splashAlpha }
+                            modifier = Modifier.graphicsLayer { alpha = splashAlpha },
+                            onIntroFinished = { introPlaying = false }
                         )
                     }
                     }

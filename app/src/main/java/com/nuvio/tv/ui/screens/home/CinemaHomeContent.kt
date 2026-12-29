@@ -1,9 +1,11 @@
 package com.nuvio.tv.ui.screens.home
 
+import android.content.Context
 import androidx.compose.ui.unit.TextUnit
 import coil3.toBitmap
 import com.nuvio.tv.ui.components.FilmOpening
 import com.nuvio.tv.ui.components.FilmTint
+import com.nuvio.tv.ui.components.LocalStartupLoadingState
 import com.nuvio.tv.ui.components.posterPlace
 import com.nuvio.tv.ui.components.rememberPosterPlace
 import com.nuvio.tv.ui.theme.NuvioMotion
@@ -20,7 +22,7 @@ import com.nuvio.tv.ui.components.LocalGlassBackdrop
 import com.nuvio.tv.ui.components.Glass
 import androidx.hilt.navigation.compose.hiltViewModel
 import androidx.compose.runtime.collectAsState
-import androidx.compose.animation.core.animateFloatAsState
+import androidx.compose.animation.core.Animatable
 import androidx.compose.animation.core.snap
 import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
@@ -42,13 +44,16 @@ import androidx.compose.runtime.*
 import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.ui.graphics.painter.Painter
 import androidx.compose.ui.text.style.TextAlign
+import coil3.BitmapImage
 import coil3.SingletonImageLoader
+import coil3.decode.DataSource
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.ExperimentalComposeUiApi
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.composed
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.drawBehind
+import androidx.compose.ui.draw.drawWithCache
 import androidx.compose.ui.draw.drawWithContent
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusProperties
@@ -69,6 +74,7 @@ import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.text.TextStyle
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -79,14 +85,22 @@ import androidx.tv.material3.*
 import coil3.compose.AsyncImage
 import coil3.request.ImageRequest
 import coil3.request.transformations
+import coil3.size.Scale
 import coil3.size.Size as CoilSize
 import com.nuvio.tv.core.perf.NawflixPerformance
+import com.nuvio.tv.core.util.isUnreleased
+import com.nuvio.tv.domain.model.CatalogRow
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.ui.components.CinemaScrimTransformation
 import com.nuvio.tv.ui.components.ContinueWatchingOptionsDialog
 import com.nuvio.tv.ui.theme.NuvioTheme
+import kotlinx.coroutines.CoroutineScope
+import kotlinx.coroutines.Dispatchers
+import kotlinx.coroutines.awaitAll
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
+import java.time.LocalDate
 
 private val PageColor = Color(0xFF08090C)
 private val SideMargin = 56.dp
@@ -105,6 +119,104 @@ private val ShelvesAhead = LazyLayoutCacheWindow(ahead = 420.dp, behind = 420.dp
 @OptIn(ExperimentalFoundationApi::class)
 private val TilesAhead = LazyLayoutCacheWindow(ahead = 350.dp, behind = 350.dp)
 private val PrimaryButtonShape = RoundedCornerShape(12.dp)
+private val LogoWidth = 430.dp
+private const val SHELVES_AHEAD_MS = 900L
+private const val TILES_AHEAD = 6
+private val LogoHeight = 112.dp
+
+internal fun cinemaHeroCandidates(
+    recommended: RecommendedHome?,
+    rows: List<CatalogRow>,
+    allowFallback: Boolean = true,
+    releasedBy: LocalDate? = null,
+    limit: Int = 8
+): List<MetaPreview> {
+    val refusedIds = recommended?.refusedIds.orEmpty()
+    return recommended?.hero?.takeIf { it.isNotEmpty() }
+        ?: rows.asSequence().flatMap { it.items.asSequence() }
+            .filter { it.id !in refusedIds && !it.background.isNullOrBlank() }
+            .filter { releasedBy == null || !it.isUnreleased(releasedBy) }
+            .distinctBy { it.id }.take(limit).toList()
+            .ifEmpty { if (allowFallback) regeCineClubSelection else emptyList() }
+}
+
+private fun cinemaBackdrop(context: Context, url: String?): ImageRequest {
+    val potato = NawflixPerformance.potato
+    val width = if (NawflixPerformance.extreme) 960 else if (potato) 1280 else 1920
+    return ImageRequest.Builder(context)
+        .data(url)
+        .size(CoilSize(width, width * 9 / 16))
+        .scale(Scale.FILL)
+        .transformations(CinemaScrimTransformation(width, rgb565 = potato))
+        .build()
+}
+
+@Composable
+private fun rememberCinemaLogo(url: String): ImageRequest {
+    val context = LocalContext.current
+    val density = LocalDensity.current
+    return remember(context, density, url) {
+        ImageRequest.Builder(context)
+            .data(url)
+            .size(with(density) { CoilSize(LogoWidth.roundToPx(), LogoHeight.roundToPx()) })
+            .scale(Scale.FIT)
+            .build()
+    }
+}
+
+/**
+ * The film that opened the last launch. Low-RAM devices decode one image at a time: asking for its backdrop
+ * before the catalogs are even read puts it ahead of the posters. Another film only costs one decode.
+ */
+internal object OpeningBackdrop {
+    private const val PREFS = "cinema_opening"
+    private const val KEY = "backdrop"
+    private var saved = false
+
+    fun preload(context: Context) {
+        val app = context.applicationContext
+        CoroutineScope(Dispatchers.IO).launch {
+            val url = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getString(KEY, null)
+            if (!url.isNullOrBlank()) SingletonImageLoader.get(app).enqueue(cinemaBackdrop(app, url))
+        }
+    }
+
+    /** Only the first film of the process: the next ones do not tell how the app opens. */
+    fun save(context: Context, url: String?) {
+        if (saved || url.isNullOrBlank()) return
+        saved = true
+        context.getSharedPreferences(PREFS, Context.MODE_PRIVATE).edit().putString(KEY, url).apply()
+    }
+}
+
+/** Before AnimatedVisibility composes the billboard, warm only its initial slot, without pinning it. */
+@Composable
+internal fun PreloadCinemaHero(viewModel: HomeViewModel, state: HomeUiState, allowFallback: Boolean) {
+    val earlyRow by viewModel.startupCinemaRow.collectAsState()
+    if (earlyRow == null && state.catalogRows.isEmpty() && !allowFallback) return
+    val recommendations: RecommendationsViewModel = hiltViewModel()
+    val recommended by recommendations.home.collectAsState()
+    val hero = remember(recommended, state.catalogRows, earlyRow, state.hideUnreleasedContent, allowFallback) {
+        // Published rows are already filtered. On the raw row, stop at the first eligible film.
+        val filterReleases = state.catalogRows.isEmpty() && state.hideUnreleasedContent
+        cinemaHeroCandidates(
+            recommended, state.catalogRows.ifEmpty { listOfNotNull(earlyRow) }, allowFallback,
+            releasedBy = if (filterReleases) LocalDate.now() else null, limit = 1
+        ).firstOrNull()
+    } ?: return
+    val context = LocalContext.current
+    LaunchedEffect(context, hero.background) {
+        if (!hero.background.isNullOrBlank()) {
+            SingletonImageLoader.get(context).enqueue(cinemaBackdrop(context, hero.background))
+        }
+    }
+    if (Glass.old) return
+    LaunchedEffect(hero.id) { recommendations.loadLogos(listOf(hero)) }
+    val logos by recommendations.logos.collectAsState()
+    val logo = logos[hero.id]?.firstOrNull() ?: return
+    val model = rememberCinemaLogo(logo)
+    LaunchedEffect(model) { SingletonImageLoader.get(context).enqueue(model) }
+}
 
 /**
  * Home: a full screen billboard for the active profile, titled shelves floating directly on the
@@ -128,17 +240,23 @@ internal fun CinemaHomeContent(
     // Once something was watched, only recommendations: billboard and shelves.
     val recommendations: RecommendationsViewModel = hiltViewModel()
     val recommended by recommendations.home.collectAsState()
-    val selection = remember(recommended, state.catalogRows) {
-        recommended?.hero?.takeIf { it.isNotEmpty() }
-            ?: state.catalogRows.asSequence().flatMap { it.items.asSequence() }
-                .filter { !it.background.isNullOrBlank() }.distinctBy { it.id }.take(8).toList()
-                .ifEmpty { regeCineClubSelection }
+    val refusedIds = recommended?.refusedIds.orEmpty()
+    val candidates = remember(recommended, state.catalogRows) {
+        cinemaHeroCandidates(recommended, state.catalogRows)
+    }
+    // Only keep the visible titles for this visit. The startup state belongs to one profile/session.
+    val session = LocalStartupLoadingState.current
+    var selection by remember(session, state.cinemaHeroSettings) { mutableStateOf(candidates) }
+    var savedFeatured by rememberSaveable(session, state.cinemaHeroSettings) { mutableIntStateOf(0) }
+    LaunchedEffect(candidates, refusedIds) {
+        selection = stableCinemaHero(selection, candidates, savedFeatured, refusedIds)
     }
     val count = selection.size
     val logos by recommendations.logos.collectAsState()
     LaunchedEffect(selection) { recommendations.loadLogos(selection) }
-    var featured by rememberSaveable { mutableIntStateOf(0) }
-    val hero = selection[featured.coerceIn(0, count - 1)]
+    fun currentIndex() = savedFeatured.coerceIn(0, count - 1)
+    val featured = currentIndex()
+    val hero = selection[featured]
     val catalogRows = remember(state.catalogRows, recommended, state.continueWatchingItems.isEmpty(), Glass.old) {
         val rows = (recommended?.rows ?: state.catalogRows.filter { it.items.isNotEmpty() })
             .filterNot { it.catalogName.startsWith(BECAUSE) && it.items.size < 4 }
@@ -148,7 +266,7 @@ internal fun CinemaHomeContent(
     }
     val extreme = NawflixPerformance.extreme
     val rowLimit = if (extreme) 8 else if (potato) 12 else 24
-    val resumeItems = state.continueWatchingItems.take(rowLimit)
+    val resumeItems = remember(state.continueWatchingItems, rowLimit) { state.continueWatchingItems.take(rowLimit) }
     // The first shelf peeks below the billboard: "Continuer à regarder" when there is something to resume.
     val resumeFirst = resumeItems.isNotEmpty()
     val firstRowState = rememberLazyListState(cacheWindow = TilesAhead)
@@ -211,7 +329,16 @@ internal fun CinemaHomeContent(
         derivedStateOf { listState.firstVisibleItemIndex > 0 || listState.firstVisibleItemScrollOffset > 24 }
     }
     // The next session is announced over the billboard only, never over the shelves.
-    LaunchedEffect(scrolledPastHero) { com.nawflix.friend.reminderShown.value = !scrolledPastHero }
+    val backdropAlpha = if (potato) null else remember { Animatable(if (scrolledPastHero) .45f else 1f) }
+    LaunchedEffect(listState, backdropAlpha) {
+        snapshotFlow { scrolledPastHero }.collectLatest { past ->
+            com.nawflix.friend.reminderShown.value = !past
+            val target = if (past) .45f else 1f
+            if (backdropAlpha != null && backdropAlpha.value != target) {
+                backdropAlpha.animateTo(target, NuvioMotion.mediumTween())
+            }
+        }
+    }
 
     val appendContinueShelf: LazyListScope.() -> Unit = {
         if (resumeItems.isNotEmpty()) {
@@ -257,40 +384,55 @@ internal fun CinemaHomeContent(
         val context = LocalContext.current
         // The contrast gradients are baked into the bitmap (see CinemaScrimTransformation), so the GPU draws
         // one opaque image. Potato: 720p and RGB565 to keep the heap and the fill rate low.
-        val backdropWidth = if (extreme) 960 else if (potato) 1280 else 1920
-        fun backdrop(url: String?) = ImageRequest.Builder(context)
-            .data(url)
-            .size(CoilSize(backdropWidth, backdropWidth * 9 / 16))
-            .transformations(CinemaScrimTransformation(backdropWidth, rgb565 = potato))
-            .build()
-
         val url = hero.background
-        val model = remember(url, potato) { backdrop(url) }
+        val model = remember(context, url) { cinemaBackdrop(context, url) }
+        LaunchedEffect(url) { if (selection !== regeCineClubSelection) OpeningBackdrop.save(context, url) }
         // Keep the previous artwork on screen while the next one loads, instead of flashing black.
         var shown by remember { mutableStateOf<Painter?>(null) }
         // Decode the neighbours ahead so that changing film feels instant.
-        LaunchedEffect(featured, potato, selection) {
-            delay(400)
+        // At the opening, the posters on screen go first.
+        val settled = remember { booleanArrayOf(false) }
+        LaunchedEffect(featured, selection) {
+            delay(if (settled[0]) 400 else 2_200)
+            settled[0] = true
             listOf(featured + 1, featured + count - 1).forEach {
-                SingletonImageLoader.get(context).enqueue(backdrop(selection[it % count].background))
+                SingletonImageLoader.get(context).enqueue(cinemaBackdrop(context, selection[it % count].background))
             }
         }
-        // Dim the artwork while browsing the shelves so titles stay readable. Read in the draw phase.
-        // Potato snaps, so it needs no animation state and no recomposition at all.
-        val backdropAlpha = if (potato) null else animateFloatAsState(
-            targetValue = if (scrolledPastHero) .45f else 1f,
-            animationSpec = NuvioMotion.mediumTween(),
-            label = "backdrop-dim"
-        )
+        // Once the page is calm, the first posters of the shelves below: they are there when the focus comes down.
+        val density = LocalDensity.current
+        LaunchedEffect(catalogRows) {
+            delay(SHELVES_AHEAD_MS)
+            val loader = SingletonImageLoader.get(context)
+            val tile = with(density) { CoilSize(TileWidth.roundToPx(), TileHeight.roundToPx()) }
+            catalogRows.forEach { row ->
+                row.items.take(TILES_AHEAD).mapNotNull { item ->
+                    (item.landscapePoster ?: item.background ?: item.poster)?.let {
+                        loader.enqueue(ImageRequest.Builder(context).data(it).size(tile).scale(Scale.FILL).build()).job
+                    }
+                }.awaitAll()
+            }
+        }
+        val dimmed by remember(backdropAlpha) { derivedStateOf { (backdropAlpha?.value ?: 1f) < 1f } }
         // The page takes a little of the colour of the film.
         val tint = remember { FilmTint(PageColor) }
         val tinted = Glass.on
-        var picture by remember { mutableStateOf<android.graphics.Bitmap?>(null) }
-        LaunchedEffect(picture) { picture?.let { tint.follow(it) } }
+        var picture by remember(model) { mutableStateOf<android.graphics.Bitmap?>(null) }
+        var opaque by remember(model) { mutableStateOf(false) }
+        LaunchedEffect(model, picture) {
+            val image = picture ?: return@LaunchedEffect
+            if (!potato && !opaque && !image.hasAlpha()) launch {
+                // Coil starts its 200 ms crossfade on first draw (NuvioApplication).
+                withFrameNanos { }
+                delay(200)
+                opaque = true
+            }
+            tint.follow(image)
+        }
         if (tinted) Spacer(Modifier.fillMaxSize().drawBehind {
-            // Potato: only once the picture is gone, so the screen is never filled twice.
-            // Under the shelves the colour of the film fades back to the dark of Lounge.
-            if (!potato || scrolledPastHero) drawRect(if (scrolledPastHero) androidx.compose.ui.graphics.lerp(PageColor, tint.color, .3f) else tint.color)
+            if (needsHomeTint(potato, scrolledPastHero, opaque, dimmed)) {
+                drawRect(if (scrolledPastHero) androidx.compose.ui.graphics.lerp(PageColor, tint.color, .3f) else tint.color)
+            }
         })
         AsyncImage(
             model = model,
@@ -298,7 +440,11 @@ internal fun CinemaHomeContent(
             placeholder = shown,
             onSuccess = {
                 shown = it.painter
-                if (tinted) picture = runCatching { it.result.image.toBitmap() }.getOrNull()
+                if (tinted) {
+                    val image = runCatching { it.result.image.toBitmap() }.getOrNull()
+                    opaque = coversHomeUnderlayImmediately(it.result.dataSource, image?.hasAlpha())
+                    picture = image
+                }
             },
             contentScale = ContentScale.Crop,
             modifier = Modifier.fillMaxSize().glassSource(LocalGlassBackdrop.current).graphicsLayer {
@@ -309,13 +455,12 @@ internal fun CinemaHomeContent(
             }
         )
         if (tinted && !potato) Spacer(
-            Modifier.fillMaxSize().drawBehind {
+            Modifier.fillMaxSize().drawWithCache {
                 val from = size.height * .55f
-                drawRect(
-                    Brush.verticalGradient(listOf(Color.Transparent, tint.color.copy(alpha = .75f)), startY = from, endY = size.height),
-                    Offset(0f, from),
-                    Size(size.width, size.height - from)
+                val gradient = Brush.verticalGradient(
+                    listOf(Color.Transparent, tint.color.copy(alpha = .75f)), startY = from, endY = size.height
                 )
+                onDrawBehind { drawRect(gradient, Offset(0f, from), Size(size.width, size.height - from)) }
             }
         )
 
@@ -326,8 +471,8 @@ internal fun CinemaHomeContent(
             count = count,
             previousName = selection[(featured + count - 1) % count].name,
             nextName = selection[(featured + 1) % count].name,
-            onPrevious = { featured = (featured + count - 1) % count },
-            onNext = { featured = (featured + 1) % count },
+            onPrevious = { savedFeatured = (currentIndex() + count - 1) % count },
+            onNext = { savedFeatured = (currentIndex() + 1) % count },
             onDetail = { id, type, base -> leftFrom = HERO_KEY; onDetail(id, type, base) },
             onLibrary = onLibrary,
             heroEntry = heroEntry,
@@ -360,7 +505,9 @@ internal fun CinemaHomeContent(
                 // With recommendations and nothing to resume, their first row is the one under the billboard.
                 val leads = rowIndex == 0 && !resumeFirst
                 shelf(shelfKey, shelfTitle(row.catalogName, row.apiType), firstRowState.takeIf { leads }) {
-                    itemsIndexed(row.items.take(rowLimit), key = { _, it -> it.id }) { index, item ->
+                    val count = minOf(row.items.size, rowLimit)
+                    items(count = count, key = { row.items[it].id }) { index ->
+                        val item = row.items[index]
                         CinemaTile(
                             title = item.name,
                             url = item.landscapePoster ?: item.background ?: item.poster,
@@ -369,7 +516,7 @@ internal fun CinemaHomeContent(
                             onFocus = { if (leads) firstFocused = index },
                             potato = potato,
                             film = item,
-                            modifier = back(shelfKey + item.id).stopAtEnds(index, minOf(row.items.size, rowLimit) - 1)
+                            modifier = back(shelfKey + item.id).stopAtEnds(index, count - 1)
                                 .onHold { onOptions(item, row.addonBaseUrl) }
                                 .then(
                                     firstRequesters.getOrNull(index)?.takeIf { leads }
@@ -434,6 +581,37 @@ internal fun CinemaHomeContent(
         )
     }
 }
+
+/** The title and both D-pad hints are already on screen. Refresh only the other slots. */
+internal fun stableCinemaHero(
+    shown: List<MetaPreview>,
+    candidates: List<MetaPreview>,
+    featured: Int,
+    refusedIds: Set<String>
+): List<MetaPreview> {
+    if (shown.isEmpty() || shown === regeCineClubSelection) return candidates
+    if (shown === candidates && refusedIds.isEmpty()) return candidates
+    val index = featured.coerceIn(0, shown.lastIndex)
+    val visible = setOf(index, (index + shown.lastIndex) % shown.size, (index + 1) % shown.size)
+    val pinnedIds = visible.map { shown[it].id }.filterNot { it in refusedIds }
+    val remaining = (candidates + shown).distinctBy { it.id }
+        .filterNot { it.id in pinnedIds || it.id in refusedIds }
+    // A refusal can leave too few replacements. Keep the surviving titles in order.
+    if (remaining.size < shown.size - pinnedIds.size) {
+        return shown.filterNot { it.id in refusedIds }.ifEmpty { remaining }.ifEmpty { candidates }
+    }
+    val replacements = remaining.iterator()
+    return shown.map { if (it.id in pinnedIds) it else replacements.next() }
+}
+
+// During a fade the artwork still needs its underlay. Potato hides it entirely on the shelves.
+internal fun needsHomeTint(potato: Boolean, pastHero: Boolean, opaque: Boolean, dimmed: Boolean): Boolean =
+    if (potato) pastHero else !opaque || dimmed
+
+// Coil skips its default crossfade for memory cache hits. Unknown opacity still needs the fill.
+internal fun coversHomeUnderlayImmediately(source: DataSource, hasAlpha: Boolean?): Boolean =
+    source == DataSource.MEMORY_CACHE && hasAlpha == false
+
 private const val HOME_ROWS = 6
 private const val CONTINUE_KEY = "continue-watching"
 private const val HERO_KEY = "hero"
@@ -599,6 +777,7 @@ private fun Hero(
             Spacer(Modifier.height(16.dp))
             Row(horizontalArrangement = Arrangement.spacedBy(12.dp), verticalAlignment = Alignment.CenterVertically) {
                 HeroAction("Voir la fiche", keys(Key.DirectionLeft, onPrevious).focusRequester(heroEntry), main = true) {
+                    FilmOpening.know(hero)
                     onDetail(hero.id, hero.apiType, hero.sourceAddonBaseUrl.orEmpty())
                 }
                 HeroAction("＋  Ma liste", keys(Key.DirectionRight, onNext)) { onLibrary(hero) }
@@ -623,14 +802,14 @@ private fun Hero(
 @Composable
 private fun HeroTitle(hero: MetaPreview, logos: List<String>?) {
     // Always the same height, so that nothing moves from one film to the next.
-    Box(Modifier.width(430.dp).height(112.dp), contentAlignment = Alignment.BottomCenter) {
+    Box(Modifier.width(LogoWidth).height(LogoHeight), contentAlignment = Alignment.BottomCenter) {
         // Still being looked up: better nothing than letters that turn into a logo.
         if (logos == null) return@Box
         var failed by remember(hero.id) { mutableIntStateOf(0) }
         val logo = logos.getOrNull(failed)
         if (logo != null) {
             AsyncImage(
-                model = logo,
+                model = rememberCinemaLogo(logo),
                 contentDescription = hero.name,
                 contentScale = ContentScale.Fit,
                 alignment = Alignment.BottomCenter,
@@ -735,18 +914,29 @@ private fun CinemaTile(
     modifier: Modifier = Modifier
 ) {
     val place = rememberPosterPlace()
+    val context = LocalContext.current
     val focused = remember { mutableStateOf(false) }
+    var covered by remember(url) { mutableStateOf(false) }
     val accent = NuvioTheme.colors.Secondary
     val square = NawflixPerformance.extreme
-    val zoom = if (potato) null else animateFloatAsState(if (focused.value) 1.05f else 1f, NuvioMotion.focusTween(), label = "tile-zoom")
+    val zoom = if (potato) null else remember { Animatable(1f) }
+    val scope = rememberCoroutineScope()
     Column(Modifier.width(TileWidth)) {
         Box(
             modifier
                 .fillMaxWidth()
                 .height(TileHeight)
                 .onFocusChanged {
-                    if (it.isFocused && !focused.value) onFocus()
-                    focused.value = it.isFocused
+                    val active = it.isFocused
+                    if (active == focused.value) return@onFocusChanged
+                    if (active) {
+                        onFocus()
+                        if (film != null) FilmOpening.expect(context, film)
+                    }
+                    focused.value = active
+                    if (zoom != null) scope.launch {
+                        zoom.animateTo(if (active) 1.05f else 1f, NuvioMotion.focusTween())
+                    }
                 }
                 .then(if (zoom == null) Modifier else Modifier.graphicsLayer { scaleX = zoom.value; scaleY = zoom.value })
                 .drawWithContent {
@@ -761,13 +951,24 @@ private fun CinemaTile(
                 }
                 .then(if (film == null) Modifier else Modifier.posterPlace(place))
                 .then(if (square) Modifier else Modifier.clip(TileShape))
-                .background(TileColor)
+                .drawBehind { if (!covered) drawRect(TileColor) }
                 .clickable(interactionSource = null, indication = null) {
                     if (film != null) FilmOpening.press(place.coordinates, film, url)
                     onClick()
                 }
         ) {
-            AsyncImage(url, contentDescription = title, contentScale = ContentScale.Crop, modifier = Modifier.fillMaxSize())
+            AsyncImage(
+                model = url,
+                contentDescription = title,
+                contentScale = ContentScale.Crop,
+                modifier = Modifier.fillMaxSize(),
+                onLoading = { covered = false },
+                onError = { covered = false },
+                onSuccess = {
+                    val bitmap = (it.result.image as? BitmapImage)?.bitmap
+                    covered = coversHomeUnderlayImmediately(it.result.dataSource, bitmap?.hasAlpha())
+                }
+            )
             if (progress != null) {
                 val ratio = progress.coerceIn(0f, 1f)
                 Spacer(

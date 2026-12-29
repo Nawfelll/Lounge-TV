@@ -55,6 +55,6 @@ private fun parse(data: String): Path = PathParser().parsePathString(data).toPat
 fun NawflixWordmark(modifier: Modifier = Modifier) = LoungeWordmark(Color(0xfff8cfdf),modifier)
 
 @Composable
-fun NawflixIntro(accent: Color, onAccent: Color, modifier: Modifier = Modifier) {
-    if(NawflixPerformance.extreme) MokaOpening(3.05f,modifier) else MokaIntro(modifier)
+fun NawflixIntro(accent: Color, onAccent: Color, modifier: Modifier = Modifier, onIntroFinished: () -> Unit = {}) {
+    if(NawflixPerformance.extreme) MokaOpening(3.05f,modifier) else MokaIntro(modifier,onIntroFinished)
 }

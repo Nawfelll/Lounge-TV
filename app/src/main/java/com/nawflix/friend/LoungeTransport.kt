@@ -29,6 +29,8 @@ internal suspend fun monitorLoungeSession(identity:()->String?,load:(String)->St
     var current:String?=null
     try {
         while(currentCoroutineContext().isActive){
+            // An existing transport must still notice revocation during a session.
+            if(current==null)FriendPresence.awaitForeground()
             val account=identity()
             fun readToken()=if(account!=null && identity()==account)runCatching{FriendAccess.read(load(friendStore(account)))?.token}.getOrNull() else null
             val token=readToken()

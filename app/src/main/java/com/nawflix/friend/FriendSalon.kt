@@ -85,19 +85,20 @@ internal fun GroupRoom(data:JsonObject,tabs:Map<String,String>,mode:String,vote:
 @Composable
 internal fun ColumnScope.RoomScreen(data:JsonObject,vote:(JsonObject)->Unit,decorate:(Int)->Unit,
     studio:((String)->Unit)?=null){
-    val people=data.rows("members").filter{it.flag("accepted")}
-    val playing=people.filter{it.str("title").isNotBlank()}.groupBy{it.str("title")}
-    val titles=playing.keys.toList()
+    val people=remember(data){data.rows("members").filter{it.flag("accepted")}}
+    val playing=remember(people){people.filter{it.str("title").isNotBlank()}.groupBy{it.str("title")}}
+    val titles=remember(people){playing.keys.toList()}
     var index by remember(titles){mutableStateOf(0)}
     val title=titles.getOrNull(index).orEmpty()
-    val viewers=playing[title]?:people.sortedByDescending{it.flag("online")}
-    val proposals=data.rows("items").sortedByDescending{it.str("added").toLongOrNull()?:0}
-    var wall by remember(proposals.map{it.str("id")}){mutableStateOf(0)}
+    val viewers=remember(playing,title,people){playing[title]?:people.sortedByDescending{it.flag("online")}}
+    val proposals=remember(data){data.rows("items").sortedByDescending{it.str("added").toLongOrNull()?:0}}
+    val proposalIds=remember(proposals){proposals.map{it.str("id")}}
+    var wall by remember(proposalIds){mutableStateOf(0)}
     val films=proposals.drop(wall).take(2)
     val feature=films.firstOrNull()
     val screen=title.ifBlank{feature?.str("title").orEmpty()}
     val library=LocalArtIds.current
-    val movie=featuredTitles.find{filmKey(it.title)==filmKey(screen)||filmKey(it.original)==filmKey(screen)}
+    val movie=remember(screen){featuredTitles.find{filmKey(it.title)==filmKey(screen)||filmKey(it.original)==filmKey(screen)}}
     val art=if(title.isBlank())feature?.str("imdb").orEmpty() else ""
     val filmId=art.ifBlank{movie?.id?:library[filmKey(screen)].orEmpty()}
     val display=if(filmId.isNotBlank())"hd-"+filmId else data.str("banner")

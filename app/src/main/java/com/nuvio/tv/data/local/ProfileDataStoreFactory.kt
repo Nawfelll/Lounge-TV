@@ -19,6 +19,7 @@ import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 import java.util.concurrent.ConcurrentHashMap
+import java.util.concurrent.atomic.AtomicBoolean
 import javax.inject.Inject
 import javax.inject.Singleton
 import java.io.File
@@ -140,19 +141,6 @@ class ProfileDataStoreFactory @Inject constructor(
         } else {
             emptyList()
         }
-        // Ensure the datastore directory exists — prevents ENOENT on first read
-        // when a profile-scoped file hasn't been created yet.
-        val dataStoreDir = File(context.filesDir, "datastore")
-        if (!dataStoreDir.exists()) {
-            dataStoreDir.mkdirs()
-        }
-        // DataStore 1.1.x (okio-based) can throw FileNotFoundException if the file
-        // doesn't exist yet and a race condition occurs. Pre-create an empty file
-        // to avoid this edge case (DataStore will overwrite on first write).
-        val targetFile = File(dataStoreDir, "$fileName.preferences_pb")
-        if (!targetFile.exists()) {
-            try { targetFile.createNewFile() } catch (_: Exception) { }
-        }
         val store = PreferenceDataStoreFactory.create(
             corruptionHandler = androidx.datastore.core.handlers.ReplaceFileCorruptionHandler { ex ->
                 Log.e("ProfileDataStoreFactory", "DataStore corrupted ($fileName): ${ex.message} — attempting shadow copy recovery")
@@ -168,7 +156,16 @@ class ProfileDataStoreFactory @Inject constructor(
             },
             scope = scope,
             migrations = migrations,
-            produceFile = { context.preferencesDataStoreFile(fileName) }
+            // Defer file checks to DataStore's first access instead of doing them under the factory lock.
+            produceFile = {
+                val target = context.preferencesDataStoreFile(fileName)
+                // Keep the DataStore 1.1.x first-read workaround for a missing file.
+                if (!target.exists()) {
+                    target.parentFile?.mkdirs()
+                    try { target.createNewFile() } catch (_: Exception) { }
+                }
+                target
+            }
         )
 
         // Wrap store to persist a shadow copy after each successful read.
@@ -218,7 +215,7 @@ class ProfileDataStoreFactory @Inject constructor(
  * preferences file after the first successful read and after each edit.
  * This ensures a known-good backup exists for corruption recovery.
  */
-private class ShadowCopyDataStore(
+internal class ShadowCopyDataStore(
     private val delegate: DataStore<Preferences>,
     private val fileName: String,
     private val scope: CoroutineScope,
@@ -227,18 +224,24 @@ private class ShadowCopyDataStore(
 
     @Volatile
     private var shadowWritten = false
+    private val initialCopyInProgress = AtomicBoolean(false)
 
     override val data: kotlinx.coroutines.flow.Flow<Preferences>
         get() = delegate.data.also {
-            if (!shadowWritten) {
-                scope.launch(Dispatchers.IO) {
+            // Many preferences subscribe to the same store before its first read completes.
+            if (!shadowWritten && initialCopyInProgress.compareAndSet(false, true)) {
+                scope.launch {
                     try {
                         val prefs = delegate.data.first()
-                        if (prefs != emptyPreferences()) {
+                        if (!shadowWritten && prefs != emptyPreferences()) {
                             factory.writeShadowCopy(fileName, prefs)
                             shadowWritten = true
                         }
-                    } catch (_: Exception) { }
+                    } catch (_: Exception) {
+                        // Allow the next reader to retry.
+                    } finally {
+                        initialCopyInProgress.set(false)
+                    }
                 }
             }
         }

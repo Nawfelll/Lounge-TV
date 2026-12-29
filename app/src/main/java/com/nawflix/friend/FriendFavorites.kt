@@ -142,9 +142,11 @@ internal fun FavoriteEntry(index:Int,pick:Pick,open:Boolean,start:(String)->Unit
         delay(400)
         more=searchOnline(key)
     }
-    val online=more.orEmpty().associateBy{it.id}
-    val suggestions=(local.map{if(it.kind.isBlank())online[it.id]?:it else it}+more.orEmpty()).distinctBy{it.id}.sortedBy{
-        when{it.title.equals(key,true)->0;it.title.startsWith(key,true)->1;it.matches(key.searchable())->2;else->3}
+    val suggestions=remember(local,more,key){
+        val online=more.orEmpty().associateBy{it.id}
+        (local.map{if(it.kind.isBlank())online[it.id]?:it else it}+more.orEmpty()).distinctBy{it.id}.sortedBy{
+            when{it.title.equals(key,true)->0;it.title.startsWith(key,true)->1;it.matches(key.searchable())->2;else->3}
+        }
     }
     var limit by remember(key){mutableIntStateOf(5)}
     Column(Modifier.fillMaxWidth().background(surface,field).padding(6.dp),verticalArrangement=Arrangement.spacedBy(2.dp)){

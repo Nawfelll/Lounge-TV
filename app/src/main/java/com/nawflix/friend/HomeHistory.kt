@@ -23,6 +23,7 @@ internal fun linkedHistory(directory: File, party: PartyRepository, profile: Int
     }
     return flow {
         while (currentCoroutineContext().isActive) {
+            FriendPresence.awaitForeground()
             emit(session())
             delay(2500)
         }
@@ -32,11 +33,10 @@ internal fun linkedHistory(directory: File, party: PartyRepository, profile: Int
             if (credentials == null) return@flow
             val client = FriendClient(friendDomain, credentials.second, { session() == credentials }, party)
             var revision = ""
-            var foreground = false
-            var refreshAt = 0L
-            while (currentCoroutineContext().isActive && session() == credentials) {
-                val visible = FriendPresence.foreground.value
-                if (visible && (!foreground || android.os.SystemClock.elapsedRealtime() >= refreshAt)) {
+            while (currentCoroutineContext().isActive) {
+                FriendPresence.awaitForeground()
+                if (session() != credentials) break
+                if (FriendPresence.foreground.value) {
                     var interval = 180000L
                     val next = try {
                         val info = client.call("f-vault-info")
@@ -57,10 +57,9 @@ internal fun linkedHistory(directory: File, party: PartyRepository, profile: Int
                         } else null
                     }
                     if (next != null && session() == credentials) emit(next)
-                    refreshAt = android.os.SystemClock.elapsedRealtime() + interval
+                    // The outer flow already watches the session. Wake only for resume or the next refresh.
+                    withTimeoutOrNull(interval) { FriendPresence.foreground.first { !it } }
                 }
-                foreground = visible
-                delay(3000)
             }
         }
     }.distinctUntilChanged()

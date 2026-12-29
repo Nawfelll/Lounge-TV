@@ -13,7 +13,6 @@ import kotlinx.coroutines.ensureActive
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.withTimeoutOrNull
 import kotlinx.coroutines.flow.update
-import kotlinx.coroutines.flow.first
 import com.nuvio.tv.data.local.TmdbSettingsDataStore
 import com.nuvio.tv.core.tmdb.MetaPreviewEnricher
 import com.nuvio.tv.ui.screens.player.CinemaTrailers
@@ -42,13 +41,15 @@ import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.map
 import java.time.LocalDate
+import java.io.IOException
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 /** What the home page shows: nothing but titles never watched, chosen from what was. */
 data class RecommendedHome(
     val hero: List<MetaPreview> = emptyList(),
-    val rows: List<CatalogRow> = emptyList()
+    val rows: List<CatalogRow> = emptyList(),
+    val refusedIds: Set<String> = emptySet()
 )
 
 /** Same rules as Nawflix Desktop. */
@@ -66,17 +67,22 @@ class RecommendationsViewModel @Inject constructor(
     private val tmdbSettings: TmdbSettingsDataStore
 ) : ViewModel() {
     private val _logos = MutableStateFlow<Map<String, List<String>>>(emptyMap())
+    private val requestedLogos = mutableSetOf<String>()
 
     /** Where to find the logo of each film of the billboard, best first; a film is missing until it was looked up. */
     val logos: StateFlow<Map<String, List<String>>> = _logos.asStateFlow()
 
     /** The logos of the pages, in the language of the pages, then the one everybody has. */
     fun loadLogos(films: List<MetaPreview>) {
-        val wanted = films.filter { it.id !in _logos.value }
+        // Both the startup request and the billboard call this on Main. Include in-flight lookups.
+        val wanted = films.filter { requestedLogos.add(it.id) }
         if (wanted.isEmpty()) return
         viewModelScope.launch(Dispatchers.IO) {
-            // The settings are read from disk a moment after the start.
-            val settings = withTimeoutOrNull(1_500L) { tmdbSettings.settings.first { it.enabled } } ?: tmdbSettings.settings.value
+            val settings = try {
+                withTimeoutOrNull(1_500L) { tmdbSettings.readProfileSettings() }
+            } catch (_: IOException) {
+                null
+            } ?: tmdbSettings.settings.value
             val found = if (settings.enabled) {
                 withTimeoutOrNull(LOGO_WAIT_MS) { enricher.enrich(wanted, settings.copy(useArtwork = true)) } ?: wanted
             } else {
@@ -110,7 +116,8 @@ class RecommendationsViewModel @Inject constructor(
             RecommendedHome(
                 hero = home.hero.filterNot { it.id == item.id },
                 rows = home.rows.map { row -> row.copy(items = row.items.filterNot { it.id == item.id }) }
-                    .filter { it.items.isNotEmpty() }
+                    .filter { it.items.isNotEmpty() },
+                refusedIds = home.refusedIds + item.id
             )
         }
         viewModelScope.launch { store.refuse(item.apiType + ":" + item.id) }

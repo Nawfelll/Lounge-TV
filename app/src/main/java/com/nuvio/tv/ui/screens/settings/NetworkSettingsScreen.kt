@@ -47,7 +47,7 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
-import androidx.compose.ui.draw.rotate
+import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.focus.FocusRequester
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.graphics.Color
@@ -874,16 +874,19 @@ private fun NetworkMetricCard(
     value: String?,
     loading: Boolean
 ) {
-    val infiniteTransition = rememberInfiniteTransition(label = "spin")
-    val rotation by infiniteTransition.animateFloat(
-        initialValue = 0f,
-        targetValue = 360f,
-        animationSpec = infiniteRepeatable(
-            animation = tween(1000, easing = LinearEasing),
-            repeatMode = RepeatMode.Restart
-        ),
-        label = "rotation"
-    )
+    val spin = if (loading) {
+        val infiniteTransition = rememberInfiniteTransition(label = "spin")
+        val rotation by infiniteTransition.animateFloat(
+            initialValue = 0f,
+            targetValue = 360f,
+            animationSpec = infiniteRepeatable(
+                animation = tween(1000, easing = LinearEasing),
+                repeatMode = RepeatMode.Restart
+            ),
+            label = "rotation"
+        )
+        Modifier.graphicsLayer { rotationZ = rotation }
+    } else Modifier
 
     Column(
         modifier = modifier.padding(NuvioTheme.spacing.sm),
@@ -895,7 +898,7 @@ private fun NetworkMetricCard(
             contentDescription = null,
             modifier = Modifier
                 .size(28.dp)
-                .then(if (loading) Modifier.rotate(rotation) else Modifier),
+                .then(spin),
             tint = if (loading) NuvioTheme.colors.Secondary else NuvioTheme.colors.Primary
         )
         Text(

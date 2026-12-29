@@ -48,6 +48,7 @@ import androidx.tv.material3.Text
 import com.nuvio.tv.R
 import com.nuvio.tv.ui.components.LoadingIndicator
 import com.nuvio.tv.ui.components.TrailerPlayer
+import com.nuvio.tv.ui.components.animatedFillMaxWidth
 import kotlinx.coroutines.delay
 import android.view.KeyEvent
 import com.nuvio.tv.ui.screens.ambient.AmbientDialogEffect
@@ -315,7 +316,7 @@ fun TrailerSeekOverlay(
                 Box(
                     modifier = Modifier
                         .fillMaxHeight()
-                        .fillMaxWidth(animatedProgress)
+                        .animatedFillMaxWidth { animatedProgress }
                         .clip(RoundedCornerShape(3.dp))
                         .background(NuvioTheme.colors.Secondary)
                 )

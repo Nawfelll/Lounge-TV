@@ -26,6 +26,9 @@ import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Text
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.State
+import androidx.compose.runtime.derivedStateOf
+import androidx.compose.runtime.getValue
 import androidx.compose.runtime.remember
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -40,6 +43,7 @@ import androidx.tv.material3.Border
 import androidx.tv.material3.Card
 import androidx.tv.material3.CardDefaults
 import com.nuvio.tv.R
+import com.nuvio.tv.ui.components.animatedFillMaxWidth
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.delay
 
@@ -50,19 +54,19 @@ import kotlinx.coroutines.delay
 @Composable
 internal fun ChaptersSidePanel(
     chapters: List<PlayerChapter>,
-    positionMs: Long,
-    durationMs: Long,
+    timeline: State<PlaybackTimelineState>,
     focusRequester: FocusRequester,
     onChapterSelected: (Int) -> Unit,
     onClose: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val listState = rememberLazyListState()
-    // Fixed while the panel is open: it marks where focus starts, not a live highlight.
-    val openedAtIndex = remember(chapters) {
-        PlayerChapters.indexAt(chapters, positionMs).coerceAtLeast(0)
+    val durationMs by remember(timeline) { derivedStateOf { timeline.value.duration } }
+    val currentIndex by remember(chapters, timeline) {
+        derivedStateOf { PlayerChapters.indexAt(chapters, timeline.value.currentPosition) }
     }
-    val currentIndex = PlayerChapters.indexAt(chapters, positionMs)
+    // Fixed while the panel is open: it marks where focus starts, not a live highlight.
+    val openedAtIndex = remember(chapters) { currentIndex.coerceAtLeast(0) }
 
     LaunchedEffect(chapters) {
         runCatching {
@@ -106,17 +110,12 @@ internal fun ChaptersSidePanel(
                 modifier = Modifier.fillMaxHeight()
             ) {
                 itemsIndexed(chapters, key = { _, chapter -> chapter.startMs }) { index, chapter ->
-                    val endMs = chapters.getOrNull(index + 1)?.startMs ?: durationMs
                     ChapterItem(
                         number = index + 1,
                         chapter = chapter,
                         isCurrent = index == currentIndex,
-                        progress = if (index == currentIndex && endMs > chapter.startMs) {
-                            ((positionMs - chapter.startMs).toFloat() / (endMs - chapter.startMs)).coerceIn(0f, 1f)
-                        } else {
-                            null
-                        },
-                        remainingMs = if (index == currentIndex) (endMs - positionMs).coerceAtLeast(0L) else null,
+                        endMs = chapters.getOrNull(index + 1)?.startMs ?: durationMs,
+                        timeline = timeline,
                         modifier = if (index == openedAtIndex) Modifier.focusRequester(focusRequester) else Modifier,
                         onClick = { onChapterSelected(index) }
                     )
@@ -126,13 +125,16 @@ internal fun ChaptersSidePanel(
     }
 }
 
+internal fun chapterRemainingSeconds(endMs: Long, positionMs: Long): Long =
+    (endMs - positionMs).coerceAtLeast(0L) / 1_000L
+
 @Composable
 private fun ChapterItem(
     number: Int,
     chapter: PlayerChapter,
     isCurrent: Boolean,
-    progress: Float?,
-    remainingMs: Long?,
+    endMs: Long,
+    timeline: State<PlaybackTimelineState>,
     modifier: Modifier,
     onClick: () -> Unit
 ) {
@@ -187,7 +189,10 @@ private fun ChapterItem(
                     color = NuvioTheme.extendedColors.textSecondary
                 )
             }
-            if (progress != null && remainingMs != null) {
+            if (isCurrent && endMs > chapter.startMs) {
+                val remainingSeconds by remember(timeline, endMs) {
+                    derivedStateOf { chapterRemainingSeconds(endMs, timeline.value.currentPosition) }
+                }
                 Spacer(modifier = Modifier.height(8.dp))
                 Row(
                     verticalAlignment = Alignment.CenterVertically,
@@ -204,12 +209,15 @@ private fun ChapterItem(
                         Box(
                             modifier = Modifier
                                 .fillMaxHeight()
-                                .fillMaxWidth(progress)
+                                .animatedFillMaxWidth {
+                                    val positionMs = timeline.value.currentPosition
+                                    ((positionMs - chapter.startMs).toFloat() / (endMs - chapter.startMs)).coerceIn(0f, 1f)
+                                }
                                 .background(NuvioTheme.colors.Primary)
                         )
                     }
                     Text(
-                        text = stringResource(R.string.player_chapter_remaining, formatTime(remainingMs)),
+                        text = stringResource(R.string.player_chapter_remaining, formatTime(remainingSeconds * 1_000L)),
                         style = MaterialTheme.typography.bodySmall,
                         color = NuvioTheme.extendedColors.textTertiary
                     )

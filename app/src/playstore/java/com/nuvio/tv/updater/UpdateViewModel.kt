@@ -36,6 +36,8 @@ class UpdateViewModel @Inject constructor() : ViewModel() {
         downloadWhenFound: Boolean = false
     ) = Unit
 
+    fun onReturn() = Unit
+
     fun dismissBanner() = Unit
 
     fun dismissUnknownSourcesDialog() = Unit

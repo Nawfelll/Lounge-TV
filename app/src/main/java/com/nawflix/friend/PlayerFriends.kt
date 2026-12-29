@@ -27,7 +27,8 @@ internal fun PlayerFriends(room:String,free:Boolean,canStart:Boolean,start:()->U
     LaunchedEffect(revision){
         while(isActive){
             try{
-                val api=currentSocialClient()
+                FriendPresence.awaitForeground()
+                val api=withContext(Dispatchers.IO){currentSocialClient()}
                 if(api==null){contacts=null;note="Connecte-toi d’abord dans Accueil → Lounge.";break}
                 contacts=api.call("f-state").rows("contacts").filter{it.str("kind")=="friend"}
                     .sortedBy{if(it.str("room").isNotEmpty() || it.flag("waiting"))0 else if(it.flag("online"))1 else 2}
@@ -106,9 +107,10 @@ internal fun PlayerInviteNotice(modifier:Modifier,obscured:Boolean){
     LaunchedEffect(Unit){
         var seen=emptySet<String>()
         while(isActive){
-            if(!hidden && FriendPresence.foreground.value){
+            FriendPresence.awaitForeground()
+            if(!hidden){
                 try{
-                    val api=currentSocialClient() ?: return@LaunchedEffect
+                    val api=withContext(Dispatchers.IO){currentSocialClient()} ?: return@LaunchedEffect
                     val pending=api.call("f-state").rows("contacts").filter{
                         it.str("kind")=="friend" && (it.str("room").isNotBlank() || (it.flag("waiting") && !it.flag("asked")))
                     }

@@ -82,6 +82,25 @@ internal sealed interface PlaylistDialog {
     data class Extra(val playlistId: String, val preview: MetaPreview) : PlaylistDialog
 }
 
+/** Follow incoming links once to exclude the parent and every playlist that reaches it. */
+internal fun List<Playlist>.playlistChoices(parentId: String): List<Playlist> {
+    val parents = mutableMapOf<String, MutableList<String>>()
+    for (playlist in associateBy { it.id }.values) {
+        for (item in playlist.items) {
+            if (item.isPlaylist) parents.getOrPut(item.id) { mutableListOf() }.add(playlist.id)
+        }
+    }
+    val blocked = mutableSetOf(parentId)
+    val pending = ArrayDeque<String>()
+    pending.addLast(parentId)
+    while (pending.isNotEmpty()) {
+        for (id in parents[pending.removeFirst()].orEmpty()) {
+            if (blocked.add(id)) pending.addLast(id)
+        }
+    }
+    return filterNot { it.id in blocked }
+}
+
 /** The list of playlists, or the inside of [open]. */
 internal fun LazyGridScope.libraryPlaylistContent(
     playlists: List<Playlist>,
@@ -149,7 +168,7 @@ internal fun LazyGridScope.libraryPlaylistContent(
             playlist = open,
             count = remember(playlists, open.id) { playlists.titlesOf(open.id).size },
             starting = starting,
-            canAddPlaylist = playlists.any { !playlists.wouldLoop(open.id, it.id) },
+            canAddPlaylist = remember(playlists, open.id) { playlists.any { !playlists.wouldLoop(open.id, it.id) } },
             focusRequester = focusRequester,
             onStart = { inOrder -> onStart(open.id, inOrder) },
             onDialog = onDialog,
@@ -443,7 +462,9 @@ internal fun LibraryPlaylistDialogs(
             )
         }
         is PlaylistDialog.Seasons -> {
-            val series = playlists.firstOrNull { it.id == dialog.playlistId }?.items.orEmpty().filter { it.isSeries }
+            val series = remember(playlists, dialog.playlistId) {
+                playlists.firstOrNull { it.id == dialog.playlistId }?.items.orEmpty().filter { it.isSeries }
+            }
             val item = series.firstOrNull { it.key == dialog.itemKey } ?: series.singleOrNull()
             if (item != null) {
                 SeasonsDialog(item, viewModel, onDismiss) { hidden ->
@@ -469,7 +490,7 @@ internal fun LibraryPlaylistDialogs(
         }
         is PlaylistDialog.AddPlaylist -> {
             val parent = playlists.firstOrNull { it.id == dialog.playlistId } ?: return
-            val choices = playlists.filter { !playlists.wouldLoop(parent.id, it.id) }
+            val choices = remember(playlists, parent.id) { playlists.playlistChoices(parent.id) }
             ChoiceDialog(
                 title = stringResource(R.string.playlist_add_playlist),
                 subtitle = parent.name,

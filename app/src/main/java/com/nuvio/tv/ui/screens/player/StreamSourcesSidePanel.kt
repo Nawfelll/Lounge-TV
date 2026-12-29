@@ -41,7 +41,10 @@ import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.setValue
 import androidx.compose.runtime.rememberCoroutineScope
+import androidx.compose.runtime.rememberUpdatedState
+import androidx.compose.runtime.snapshotFlow
 import androidx.compose.runtime.withFrameNanos
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.launch as coroutineLaunch
 import androidx.compose.ui.focus.focusRequester
 import androidx.compose.ui.focus.onFocusChanged
@@ -111,9 +114,8 @@ internal fun StreamSourcesSidePanel(
     }
     val firstStreamKey = streamKeys.firstOrNull()
     val streamFocusRequesters = remember { mutableMapOf<String, FocusRequester>() }
-    streamKeys.forEach { key ->
+    fun streamRequester(key: String): FocusRequester =
         streamFocusRequesters.getOrPut(key) { FocusRequester() }
-    }
     var firstCardHasFocus by remember(firstStreamKey) { mutableStateOf(false) }
 
     var focusedStreamKey by remember { mutableStateOf<String?>(null) }
@@ -131,11 +133,9 @@ internal fun StreamSourcesSidePanel(
             streamListState.scrollToItem(newIndex)
         }
         if (closeButtonHasFocus || chipsHasFocus) return@LaunchedEffect
-        val requester = streamFocusRequesters[key]
-        if (requester != null) {
-            withFrameNanos { }
-            runCatching { requester.requestFocus() }
-        }
+        val requester = streamRequester(key)
+        withFrameNanos { }
+        runCatching { requester.requestFocus() }
     }
 
     // Request initial focus when loading finishes and streams are available,
@@ -172,7 +172,7 @@ internal fun StreamSourcesSidePanel(
         repeat(30) {
             withFrameNanos { }
             if (firstCardHasFocus) return@LaunchedEffect
-            runCatching { streamFocusRequesters.getValue(requestedKey).requestFocus() }
+            runCatching { streamRequester(requestedKey).requestFocus() }
         }
     }
 
@@ -336,26 +336,30 @@ internal fun StreamSourcesSidePanel(
                 }
 
                 else -> {
-                    val currentStreamIndex = findCurrentStreamIndex(
-                        streams = uiState.sourceFilteredStreams,
-                        currentStreamInfoHash = uiState.currentStreamInfoHash,
-                        currentStreamFileIdx = uiState.currentStreamFileIdx,
-                        currentStreamAddonName = uiState.currentStreamAddonName,
-                        currentStreamUrl = uiState.currentStreamUrl,
-                        currentStreamName = uiState.currentStreamName
-                    )
+                    val currentStreamIndex = remember(
+                        uiState.sourceFilteredStreams, uiState.currentStreamInfoHash,
+                        uiState.currentStreamFileIdx, uiState.currentStreamAddonName,
+                        uiState.currentStreamUrl, uiState.currentStreamName
+                    ) {
+                        findCurrentStreamIndex(
+                            streams = uiState.sourceFilteredStreams,
+                            currentStreamInfoHash = uiState.currentStreamInfoHash,
+                            currentStreamFileIdx = uiState.currentStreamFileIdx,
+                            currentStreamAddonName = uiState.currentStreamAddonName,
+                            currentStreamUrl = uiState.currentStreamUrl,
+                            currentStreamName = uiState.currentStreamName
+                        )
+                    }
 
                     val lastKeyRepeatDispatchRef = remember { java.util.concurrent.atomic.AtomicLong(0L) }
 
-                    val lastVisibleIndex = remember(streamListState) {
-                        androidx.compose.runtime.derivedStateOf {
-                            streamListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0
-                        }
-                    }
-                    LaunchedEffect(lastVisibleIndex.value, uiState.sourceFilteredStreams.size) {
-                        if (lastVisibleIndex.value >= uiState.sourceFilteredStreams.size - 20) {
-                            onExpandStreams()
-                        }
+                    val streamCount = uiState.sourceFilteredStreams.size
+                    val expandStreams by rememberUpdatedState(onExpandStreams)
+                    LaunchedEffect(streamListState, streamCount) {
+                        snapshotFlow { streamListState.layoutInfo.visibleItemsInfo.lastOrNull()?.index ?: 0 }
+                            .collect { lastVisibleIndex ->
+                                if (lastVisibleIndex >= streamCount - 20) expandStreams()
+                            }
                     }
 
                     LazyColumn(
@@ -433,7 +437,7 @@ internal fun StreamSourcesSidePanel(
                         }) { index, stream ->
                             StreamItem(
                                 stream = stream,
-                                focusRequester = streamFocusRequesters.getValue(streamKeys[index]),
+                                focusRequester = streamRequester(streamKeys[index]),
                                 isCurrentStream = index == currentStreamIndex,
                                 showFileSizeBadges = uiState.showFileSizeBadges,
                                 showAddonLogo = uiState.showAddonLogo,

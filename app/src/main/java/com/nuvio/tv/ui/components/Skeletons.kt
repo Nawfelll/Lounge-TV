@@ -104,7 +104,7 @@ fun StreamCardSkeleton(
 }
 
 @Composable
-fun MetaDetailsSkeleton(backdropAware: Boolean = false) {
+fun MetaDetailsSkeleton(backdropAware: Boolean = false, hero: (@Composable () -> Unit)? = null) {
     val shimmerBrush = rememberShimmerBrush(backdropAware = backdropAware)
     val episodeCardColor = if (backdropAware) {
         NuvioTheme.colors.BackgroundCard.copy(alpha = 0.40f)
@@ -125,7 +125,7 @@ fun MetaDetailsSkeleton(backdropAware: Boolean = false) {
             modifier = Modifier.fillMaxSize()
         ) {
             item {
-                MetaHeroSkeleton(shimmerBrush = shimmerBrush)
+                if (hero != null) hero() else MetaHeroSkeleton(shimmerBrush = shimmerBrush)
             }
 
             item {

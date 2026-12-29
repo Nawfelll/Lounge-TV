@@ -44,16 +44,13 @@ class UpdateRepository @Inject constructor(
             val releaseWithAsset = ReleaseSelector
                 .eligibleReleases(releases, channel)
                 .firstNotNullOfOrNull { release ->
-                    AbiSelector.chooseBestApkAsset(release.assets)?.let { asset ->
-                        release to asset
+                    val tag = release.tagName ?: return@firstNotNullOfOrNull null
+                    AbiSelector.chooseTvAsset(tag, release.assets)?.let { asset ->
+                        Triple(release, tag, asset)
                     }
                 }
                 ?: throw NoEligibleUpdateException(channel)
-            val (dto, asset) = releaseWithAsset
-
-            val tag = listOf(dto.tagName, dto.name)
-                .firstOrNull { VersionUtils.parse(it) != null }
-                ?: error("Release has no version number in tag or title")
+            val (dto, tag, asset) = releaseWithAsset
 
             AppUpdate(
                 tag = tag,

@@ -243,6 +243,10 @@ internal suspend fun syncLibrary(
     var films=false
     while(currentCoroutineContext().isActive){
         try{
+            if(!FriendPresence.foreground.value){
+                info=null
+                FriendPresence.awaitForeground()
+            }
             val account=profile()
             val key=account?.let(token)
             val slot=account?.substringAfterLast('|')?.toIntOrNull()

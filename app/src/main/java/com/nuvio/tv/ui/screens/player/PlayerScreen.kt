@@ -5,8 +5,6 @@
 
 package com.nuvio.tv.ui.screens.player
 
-import com.nuvio.tv.ui.components.xmasSleighRoom
-import com.nuvio.tv.ui.components.xmasSleigh
 import androidx.compose.material.icons.filled.GraphicEq
 import androidx.compose.runtime.mutableStateMapOf
 import androidx.compose.ui.layout.boundsInWindow
@@ -83,6 +81,7 @@ import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
+import androidx.compose.runtime.derivedStateOf
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.mutableFloatStateOf
@@ -1842,12 +1841,11 @@ fun PlayerScreen(
             enter = slideInHorizontally(animationSpec = tween(220), initialOffsetX = { it }),
             exit = slideOutHorizontally(animationSpec = tween(220), targetOffsetX = { it })
         ) {
-            val chaptersTimeline by viewModel.playbackTimeline.collectAsState()
+            val chaptersTimeline = viewModel.playbackTimeline.collectAsState()
             Box(modifier = Modifier.fillMaxSize()) {
                 ChaptersSidePanel(
                     chapters = uiState.chapters,
-                    positionMs = chaptersTimeline.currentPosition,
-                    durationMs = chaptersTimeline.duration,
+                    timeline = chaptersTimeline,
                     focusRequester = chaptersFocusRequester,
                     onChapterSelected = { viewModel.onEvent(PlayerEvent.OnSelectChapter(it)) },
                     onClose = { viewModel.onEvent(PlayerEvent.OnDismissChaptersPanel) },
@@ -2819,8 +2817,10 @@ private fun PlayerControlsOverlay(
     val customAspectPainter = rememberRawSvgPainter(R.raw.ic_player_aspect_ratio)
     val customEpisodesPainter = rememberRawSvgPainter(R.raw.ic_player_episodes)
     var showEngineSwitchConfirm by remember { mutableStateOf(false) }
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val isLivePlayback = playbackTimeline.isLive
+    val playbackTimeline = viewModel.playbackTimeline.collectAsState()
+    val isLivePlayback by remember(playbackTimeline) {
+        derivedStateOf { playbackTimeline.value.isLive }
+    }
     val progressUpTarget = if (isLivePlayback) {
         progressBarUpFocusRequester ?: playPauseFocusRequester
     } else {
@@ -3023,7 +3023,8 @@ private fun PlayerControlsOverlay(
                         // Next goes on without judging the episode; this one drops it for good.
                         ControlButton(
                             icon = Icons.Default.Block,
-                            label = stringResource(R.string.player_zap),
+                            // The extra actions need the room of the labels to fit on the screen.
+                            label = if (uiState.showMoreDialog) null else stringResource(R.string.player_zap),
                             contentDescription = stringResource(R.string.player_zap),
                             onClick = onZap,
                             upFocusRequester = progressUpTarget,
@@ -3036,7 +3037,7 @@ private fun PlayerControlsOverlay(
                     var night by remember { mutableStateOf(NightMode.enabled) }
                     ControlButton(
                         icon = Icons.Default.Bedtime,
-                        label = if (night) stringResource(R.string.player_night_on) else null,
+                        label = if (night && !uiState.showMoreDialog) stringResource(R.string.player_night_on) else null,
                         contentDescription = stringResource(R.string.player_night),
                         onClick = {
                             NightMode.toggle(nightContext)
@@ -3051,7 +3052,7 @@ private fun PlayerControlsOverlay(
                     var equal by remember { mutableStateOf(NightMode.equal) }
                     ControlButton(
                         icon = Icons.Default.GraphicEq,
-                        label = if (equal) "Volume égal" else null,
+                        label = if (equal && !uiState.showMoreDialog) "Volume égal" else null,
                         contentDescription = "Même volume pour tous les films",
                         onClick = {
                             NightMode.toggleEqual(nightContext)
@@ -3227,7 +3228,7 @@ private fun PlayerControlsOverlay(
                 }
 
                 // Right side - Time display only
-                PlayerControlsTimeTextHost(viewModel = viewModel)
+                PlayerControlsTimeTextHost(viewModel = viewModel, elapsedOnly = uiState.showMoreDialog)
             }
             }
         }
@@ -3266,7 +3267,6 @@ private fun PlayerControlsProgressBarHost(
     val playbackTimeline by viewModel.playbackTimeline.collectAsState()
 
     ChapterTitle(chapters = chapters, positionMs = playbackTimeline.currentPosition)
-    Spacer(modifier = Modifier.height(xmasSleighRoom()))
     ProgressBar(
         chapters = chapters,
         currentPosition = playbackTimeline.currentPosition,
@@ -3287,19 +3287,31 @@ private fun PlayerControlsProgressBarHost(
     )
 }
 
+internal data class PlayerTimeLabel(val elapsedSeconds: Long, val durationSeconds: Long?)
+
+internal fun PlaybackTimelineState.timeLabel(): PlayerTimeLabel =
+    if (isLive) PlayerTimeLabel(watchedDurationMs / 1_000L, null)
+    else PlayerTimeLabel(currentPosition / 1_000L, duration / 1_000L)
+
 @Composable
-private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel) {
-    val playbackTimeline by viewModel.playbackTimeline.collectAsState()
-    val timeText = if (playbackTimeline.isLive) {
-        stringResource(R.string.player_live_watched, formatTime(playbackTimeline.watchedDurationMs))
+private fun PlayerControlsTimeTextHost(viewModel: PlayerViewModel, elapsedOnly: Boolean) {
+    val timeline = viewModel.playbackTimeline.collectAsState()
+    val time by remember(timeline) { derivedStateOf { timeline.value.timeLabel() } }
+    val elapsed = formatTime(time.elapsedSeconds * 1_000L)
+    val duration = time.durationSeconds
+    val timeText = if (duration == null) {
+        stringResource(R.string.player_live_watched, elapsed)
+    } else if (elapsedOnly) {
+        elapsed
     } else {
-        "${formatTime(playbackTimeline.currentPosition)} / ${formatTime(playbackTimeline.duration)}"
+        "$elapsed / ${formatTime(duration * 1_000L)}"
     }
 
     Text(
         text = timeText,
         style = MaterialTheme.typography.bodyMedium,
-        color = Color.White.copy(alpha = 0.9f)
+        color = Color.White.copy(alpha = 0.9f),
+        maxLines = 1
     )
 }
 
@@ -3586,12 +3598,7 @@ private fun ProgressBar(
                 } else {
                     false
                 }
-            }
-            .xmasSleigh(
-                shown = duration > 0,
-                progress = { animatedProgress },
-                barHeight = if (isFocused) NuvioTheme.spacing.md else NuvioTheme.spacing.sm
-            ),
+            },
         contentAlignment = Alignment.Center
     ) {
         Box(
@@ -3657,7 +3664,6 @@ private fun SeekOverlay(
     ) {
         CompositionLocalProvider(LocalLayoutDirection provides LayoutDirection.Ltr) {
             ChapterTitle(chapters = chapters, positionMs = currentPosition)
-            Spacer(modifier = Modifier.height(xmasSleighRoom()))
             ProgressBar(
                 currentPosition = currentPosition,
                 duration = duration,

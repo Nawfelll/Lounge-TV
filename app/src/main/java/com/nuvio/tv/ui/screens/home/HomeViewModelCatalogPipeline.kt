@@ -23,9 +23,9 @@ import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
-import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flowOn
 import kotlinx.coroutines.flow.update
 import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.PLACEHOLDER_IMAGE_URL
@@ -42,12 +42,12 @@ private data class CatalogUpdateResult(
     val fullRows: List<CatalogRow>
 )
 
-@OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeCollectionsPipeline() {
     viewModelScope.launch {
         collectionsDataStore.collections
             .distinctUntilChanged()
-            .debounce(300)
+            .flowOn(Dispatchers.Default) // Parse the profile's collections JSON off the UI thread.
+            .debounceExceptFirstReady { 300L }
             .collectLatest { collections ->
                 // Deduplicate by collection ID (keep last occurrence) to prevent
                 // duplicate LazyColumn keys when users import overlapping collections.
@@ -160,6 +160,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
     catalogLoadGeneration += 1
     val generation = catalogLoadGeneration
     cancelInFlightCatalogLoads()
+    startupCinemaRow.value = null
 
     // On reload (not first load), keep existing UI data visible while new
     // catalogs load in the background to avoid a flash of empty content.
@@ -335,10 +336,15 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
             "Lazy loading: eager=${eagerHomeCatalogs.size} lazy=${lazyHomeCatalogs.size}"
         )
 
+        val startupKey = if (_uiState.value.homeLayout == HomeLayout.MODERN && !isReload) {
+            synchronized(catalogStateLock) {
+                firstCinemaCatalog(catalogOrder, alreadyLoadingKeys, pendingLazyCatalogs.keys)
+            }
+        } else null
         val eagerCatalogs = eagerHomeCatalogs + heroOnlyCatalogs
         pendingCatalogLoads = eagerCatalogs.size
         eagerCatalogs.forEach { (addon, catalog) ->
-            loadCatalogPipeline(addon, catalog, generation)
+            loadCatalogPipeline(addon, catalog, generation, startupKey = startupKey)
         }
 
         // Immediately schedule an update so placeholder rows appear in the UI
@@ -369,7 +375,7 @@ internal suspend fun HomeViewModel.loadAllCatalogsPipeline(
  * fills in missing hero catalog data so the hero section can render.
  *
  * Called from the presentation pipeline when [currentHeroCatalogKeys] arrives
- * after the initial catalog load (due to the layout preference debounce).
+ * after the initial catalog load has started.
  */
 internal fun HomeViewModel.loadHeroCatalogsPipeline() {
     val heroCatalogKeys = currentHeroCatalogKeys
@@ -405,6 +411,10 @@ internal fun HomeViewModel.loadHeroCatalogsPipeline() {
     }
 }
 
+// Collections, deferred rows and catalogs enabled only for the other hero layouts cannot lead Cinema.
+internal fun firstCinemaCatalog(order: List<String>, home: Set<String>, deferred: Set<String>): String? =
+    order.firstOrNull { it in home && it !in deferred }
+
 internal fun HomeViewModel.loadCatalogPipeline(
     addon: Addon,
     catalog: CatalogDescriptor,
@@ -412,7 +422,8 @@ internal fun HomeViewModel.loadCatalogPipeline(
     /** True only for the ON_RESUME refresh, where a row already on screen must be merged into. */
     isRefresh: Boolean = false,
     requestedByUser: Boolean = false,
-    forceReplace: Boolean = false
+    forceReplace: Boolean = false,
+    startupKey: String? = null
 ) {
     val loadJob = viewModelScope.launch {
         var hasCountedCompletion = false
@@ -445,6 +456,10 @@ internal fun HomeViewModel.loadCatalogPipeline(
                         )
                         if (!isRefresh || !mergeRefreshedCatalogRow(key, result.data, requestedByUser, forceReplace)) {
                             replaceCatalogRow(key, result.data)
+                        }
+                        // Let Coil start before the first batched UI update. Arrival order isn't display order.
+                        if (key == startupKey && _uiState.value.catalogRows.isEmpty()) {
+                            startupCinemaRow.value = result.data
                         }
                         // Trigger MDBList batch for newly loaded catalog data.
                         onCatalogRowItemsChanged(key)
@@ -578,6 +593,15 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     val currentGridItems = _uiState.value.gridItems
     val heroSectionEnabled = _uiState.value.heroSectionEnabled
     val hideUnreleased = _uiState.value.hideUnreleasedContent
+    // Reset the billboard only once the rows reflect the new preferences.
+    val cinemaHeroSettings = CinemaHeroSettings(
+        catalogOrder = homeCatalogOrderKeys,
+        disabledCatalogs = disabledHomeCatalogKeys,
+        followAddonsOrder = followAddonsOrderEnabled,
+        hideUnreleased = hideUnreleased,
+        heroCatalogKeys = heroCatalogKeys,
+        heroSectionEnabled = heroSectionEnabled
+    )
     val titlesSnapshot = customCatalogTitles
 
     val (displayRows, baseHeroItems, baseGridItems, fullRowsFiltered) = withContext(Dispatchers.Default) {
@@ -882,6 +906,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
     _uiState.update { state ->
         state.copy(
             catalogRows = if (state.catalogRows == displayRows) state.catalogRows else displayRows,
+            cinemaHeroSettings = cinemaHeroSettings,
             heroItems = if (state.heroItems == baseHeroItems) state.heroItems else baseHeroItems,
             gridItems = if (state.gridItems == nextGridItems) state.gridItems else nextGridItems,
             homeRows = if (state.homeRows == computedHomeRows) state.homeRows else computedHomeRows,
@@ -890,6 +915,7 @@ internal suspend fun HomeViewModel.updateCatalogRowsPipeline() {
         )
     }
 
+    if (displayRows.isNotEmpty()) startupCinemaRow.value = null
     val tmdbSettings = currentTmdbSettings
     val tmdbEnabledForCurrentLayout = tmdbSettings.enabled &&
         (currentLayout != HomeLayout.MODERN || tmdbSettings.modernHomeEnabled)

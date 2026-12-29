@@ -46,10 +46,24 @@ internal fun sharingTitle(title: String): String {
         else safe.take(96).dropLastWhile { it.isHighSurrogate() }
 }
 
+internal fun friendRefreshDue(tab:String,elapsedSeconds:Long):Boolean {
+    val period=when(tab){
+        "Amis","Soirée" -> 8
+        "Profil" -> 20
+        "Groupes" -> 6
+        "Activité" -> 40
+        else -> 90
+    }
+    return elapsedSeconds>=period
+}
+
 // One publisher at the application root, never tied to a particular dialog or a friend list.
 internal object FriendPresence {
     val playing = MutableStateFlow("")
     val foreground = MutableStateFlow(true)
+    suspend fun awaitForeground() {
+        if (!foreground.value) foreground.first { it }
+    }
     private var publishing: Job? = null
     private var credentials:Job?=null
     @Synchronized
@@ -62,11 +76,19 @@ internal object FriendPresence {
             var previous = ""
             var time = 0L
             var disabled: String? = null
+            var warmed: String? = null
             while (isActive) {
                 var updating: String? = null
                 try {
-                    val account = identity()
-                    val cfg = account?.let { FriendAccess.read(load(friendStore(it))) }?.takeIf { it.visible && foreground.value }
+                    val account = if (foreground.value) identity() else null
+                    val access = account?.let { FriendAccess.read(load(friendStore(it))) }
+                    // Only reads this profile's own page: friends see nothing of it, even when invisible.
+                    if (access != null && warmed != access.token) {
+                        warmed = access.token
+                        val reader = FriendClient(friendDomain,access.token,{ identity()==account && foreground.value },repo)
+                        launch { delay(3000); LastLounge.warm(reader, access.token) }
+                    }
+                    val cfg = access?.takeIf { it.visible && foreground.value }
                     val old = last
                     if (old != null && old.token != cfg?.token) {
                         last = null
@@ -92,11 +114,33 @@ internal object FriendPresence {
                     if ((e as? FriendError)?.status == 401) disabled = updating
                     delay(20000)
                 }
-                delay(4000)
+                // Let the first background pass send f-away before sleeping until resume.
+                if (last == null && !foreground.value) awaitForeground() else delay(4000)
             }
         }
     }
     fun stop() { credentials?.cancel();publishing?.cancel(); playing.value = "" }
+}
+
+/** What the Lounge page showed last, in memory only and for the same connection only. */
+internal object LastLounge {
+    @Volatile private var last: Pair<String, JsonObject>? = null
+    @Volatile private var films: Pair<String, List<JsonObject>>? = null
+    fun of(token: String?): JsonObject? = last?.takeIf { !token.isNullOrEmpty() && it.first == token }?.second
+    fun filmsOf(token: String?): List<JsonObject> = films?.takeIf { !token.isNullOrEmpty() && it.first == token }?.second.orEmpty()
+    fun keep(token: String, state: JsonObject) { last = if (token.isEmpty()) null else token to state }
+    fun keepFilms(token: String, entries: List<JsonObject>) { films = if (token.isEmpty()) null else token to entries }
+    fun clear() { last = null; films = null }
+
+    /** Reads what the page starts with, once the home page is calm: its first opening does not wait for the network. */
+    suspend fun warm(client: FriendClient, token: String) {
+        try {
+            loadPortraits()
+            if (of(token) == null) keep(token, client.call("f-state"))
+            if (filmsOf(token).isEmpty()) keepFilms(token, recentFilms(client))
+        } catch (e: CancellationException) { throw e }
+        catch (_: Exception) { }
+    }
 }
 
 @Composable
@@ -120,7 +164,8 @@ internal fun ColumnScope.FriendSpace(
     var tab by remember { mutableStateOf(if(privacy)"Profil" else "Amis") }
     var panel by remember { mutableStateOf("") }
 
-    var profile by remember { mutableStateOf<JsonObject?>(null) }
+    // The last answer of this session shows at once; the "state" call below brings it up to date.
+    var profile by remember { mutableStateOf(LastLounge.of(start?.token)) }
     var busy by remember { mutableStateOf(false) }
     var refreshing by remember { mutableStateOf(false) }
     var ask by remember { mutableStateOf(start?.ask ?: true) }
@@ -131,12 +176,13 @@ internal fun ColumnScope.FriendSpace(
     var history by remember{mutableStateOf(false)}
     val party by repo.state.collectAsState()
     val room = party.party?.takeIf { it.isHost && it.connected }?.code.orEmpty()
-    var loading by remember { mutableStateOf(start != null) }
+    var loading by remember { mutableStateOf(start != null && profile == null) }
     val scope = rememberCoroutineScope()
     val scroll = rememberScrollState()
     fun reset() {
         
         save(storage,"")
+        LastLounge.clear()
         token = ""; name = cleanAlias(profileName).takeIf(::usableAlias).orEmpty(); section="Confidentialité"; profile = null; tab = "Amis"
         focus = ""; panel = ""; entry = ""; code = ""; ask=true;pickPortrait=false;close()
     }
@@ -154,8 +200,12 @@ internal fun ColumnScope.FriendSpace(
             if(!valid()){close();return}
             if (result.flag("deleted") || result.flag("signedOut")) { reset(); return }
             if (result.str("me").isBlank()) throw FriendError("Le profil Lounge est indisponible.")
+            val stored = withContext(Dispatchers.IO) { load(storage) }
+            if (!valid()) { close(); return }
+            // Keep writes serialized with the local rating preference.
             val enabled = FriendAccess(token,result.flag("visible"),result.flag("sharing"),result.flag("recording"),ask)
-            if (load(storage) != enabled.encode()) save(storage,enabled.encode())
+            val encoded = enabled.encode()
+            if (stored != encoded) save(storage,encoded)
             if (result.str("code").isNotEmpty()) code = result.str("code")
             if (code.startsWith("F") && !result.flag("invitation") || code.startsWith("T") && !result.flag("deviceLink")) code = ""
             if (tab=="Ajouter" && profile?.flag("invitation")==true && !result.flag("invitation") && result.rows("contacts").any{it.str("kind")=="request"}) tab="Amis"
@@ -181,6 +231,7 @@ internal fun ColumnScope.FriendSpace(
             serial++
             
             profile = result
+            LastLounge.keep(token,result)
         } catch (e: CancellationException) { throw e }
         catch (e: Exception) {
             val status = (e as? FriendError)?.status
@@ -195,24 +246,21 @@ internal fun ColumnScope.FriendSpace(
     }
     fun run(action: String,body: JsonObjectBuilder.() -> Unit = {}) {
         if (busy && !refreshing) return
-        scope.launch { while(refreshing) delay(50); perform(action,false,body) }
+        scope.launch {
+            if (refreshing) snapshotFlow { refreshing }.first { !it }
+            perform(action,false,body)
+        }
     }
     LaunchedEffect(Unit) {
         if (token.isNotEmpty()) perform("state",true)
-        var elapsed = 0
+        var refreshedAt = kotlin.time.TimeSource.Monotonic.markNow()
         while(isActive) {
             delay(1000)
+            FriendPresence.awaitForeground()
             if (!valid()) { close(); break }
-            val period=when(tab){
-                "Amis","Soirée" -> 8
-                "Profil" -> 20
-                "Groupes" -> 6
-                "Activité" -> 40
-                else -> 90
-            }
-            if (++elapsed>=period && !busy && profile!=null && FriendPresence.foreground.value){
-                elapsed=0
+            if (friendRefreshDue(tab,refreshedAt.elapsedNow().inWholeSeconds) && !busy && profile!=null && FriendPresence.foreground.value){
                 perform("state",true)
+                refreshedAt=kotlin.time.TimeSource.Monotonic.markNow()
             }
         }
     }
@@ -391,7 +439,7 @@ internal fun ColumnScope.FriendSpace(
                     }
                     QuietAction("Actualiser",Icons.Outlined.Refresh){run("state")}
                 } else {
-                    if(friends.isNotEmpty())RecentlyWatched(FriendClient(friendDomain,token,valid,repo),serial)
+                    if(friends.isNotEmpty())RecentlyWatched(FriendClient(friendDomain,token,valid,repo),token,serial)
                     Row(Modifier.fillMaxWidth(),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                         Button("Ajouter un ami",accent=true,icon=Icons.Outlined.PersonAdd){navigate("Ajouter")}
                         Spacer(Modifier.weight(1f))

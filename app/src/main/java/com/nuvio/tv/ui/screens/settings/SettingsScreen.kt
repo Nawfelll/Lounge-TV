@@ -28,7 +28,6 @@ import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.absoluteOffset
 import androidx.compose.foundation.layout.padding
-import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
@@ -84,8 +83,8 @@ import androidx.compose.ui.input.key.onKeyEvent
 import androidx.compose.ui.input.key.onPreviewKeyEvent
 import androidx.compose.ui.input.key.type
 import androidx.compose.ui.layout.LayoutCoordinates
+import androidx.compose.ui.layout.layout
 import androidx.compose.ui.layout.onGloballyPositioned
-import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.platform.LocalFocusManager
 import androidx.compose.ui.unit.IntOffset
 import androidx.compose.ui.unit.dp
@@ -468,7 +467,6 @@ fun SettingsScreen(
             if (isHorizonStyle) {
                 var topBarCoordinates by remember { mutableStateOf<LayoutCoordinates?>(null) }
                 var focusedTabBounds by remember { mutableStateOf<Rect?>(null) }
-                val density = LocalDensity.current
 
                 Column(
                     modifier = Modifier.fillMaxSize(),
@@ -494,10 +492,12 @@ fun SettingsScreen(
                                 modifier = Modifier
                                     .align(AbsoluteAlignment.TopLeft)
                                     .absoluteOffset { IntOffset(pillLeft.roundToInt(), pillTop.roundToInt()) }
-                                    .size(
-                                        width = with(density) { pillWidth.toDp() },
-                                        height = with(density) { pillHeight.toDp() }
-                                    )
+                                    .layout { measurable, constraints ->
+                                        val width = pillWidth.roundToInt().coerceIn(constraints.minWidth, constraints.maxWidth)
+                                        val height = pillHeight.roundToInt().coerceIn(constraints.minHeight, constraints.maxHeight)
+                                        val child = measurable.measure(androidx.compose.ui.unit.Constraints.fixed(width, height))
+                                        layout(width, height) { child.place(0, 0) }
+                                    }
                                     .graphicsLayer { alpha = pillAlpha }
                                     .clip(RoundedCornerShape(SettingsPillRadius))
                                     .background(NuvioTheme.colors.Secondary)

@@ -128,6 +128,10 @@ internal suspend fun syncPlaylists(
     try{
         while(currentCoroutineContext().isActive){
             try{
+                if(!FriendPresence.foreground.value){
+                    visible=false
+                    FriendPresence.awaitForeground()
+                }
                 val account=profile()
                 val access=account?.let(token)
                 if(credential!=access){saved=null;credential=access;retry=0;cloudStatus.value=""}

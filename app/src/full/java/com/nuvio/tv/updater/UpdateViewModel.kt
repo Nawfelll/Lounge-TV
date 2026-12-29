@@ -17,13 +17,16 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collect
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.Job
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.launch
 import kotlinx.coroutines.withContext
 
 private const val TAG = "UpdateInstall"
+private const val INSTALL_SCREEN_WAIT_MS = 30_000L
 
 data class UpdateUiState(
     val isChecking: Boolean = false,
@@ -32,6 +35,8 @@ data class UpdateUiState(
     val isDownloading: Boolean = false,
     val downloadProgress: Float? = null,
     val downloadedApkPath: String? = null,
+    /** The APK is being handed to the system: several seconds on a slow TV before its screen shows up. */
+    val isInstalling: Boolean = false,
     val showBanner: Boolean = false,
     val showUnknownSourcesDialog: Boolean = false,
     val errorMessage: String? = null,
@@ -45,6 +50,30 @@ data class UpdateUiState(
     val installedUpdate: AppUpdate? = null
 )
 
+internal fun shouldCheckOnReturn(state: UpdateUiState, lastCheck: Long, now: Long): Boolean =
+    state.updateBannerEnabled && !state.isChecking && !state.showBanner && !state.isDownloading &&
+        !state.showUnknownSourcesDialog && state.downloadedApkPath == null &&
+        now - lastCheck >= 6 * 60 * 60_000L
+
+internal fun UpdateUiState.withBackgroundDownload(
+    channel: UpdateChannel,
+    release: AppUpdate,
+    path: String,
+    ignoredTag: String?
+): UpdateUiState {
+    if (!updateBannerEnabled || updateChannel != channel || release.tag == ignoredTag ||
+        isChecking || isDownloading || showUnknownSourcesDialog || downloadedApkPath != null
+    ) return this
+    if (update != null && (update.tag != release.tag || !showBanner)) return this
+    return copy(
+        update = release,
+        isUpdateAvailable = true,
+        downloadedApkPath = path,
+        showBanner = true,
+        errorMessage = null
+    )
+}
+
 @HiltViewModel
 class UpdateViewModel @Inject constructor(
     @ApplicationContext private val context: Context,
@@ -56,6 +85,7 @@ class UpdateViewModel @Inject constructor(
     private val _uiState = MutableStateFlow(UpdateUiState())
     val uiState: StateFlow<UpdateUiState> = _uiState.asStateFlow()
     private var updateCheckJob: Job? = null
+    private var initialized = false
 
     init {
         viewModelScope.launch {
@@ -79,7 +109,34 @@ class UpdateViewModel @Inject constructor(
             downloadStore.clearIfInstalled()
             consumeAutoInstalledUpdate()
             syncBackgroundJobs()
+            launch {
+                downloadStore.backgroundDownloads.collect { (sourceChannel, release) ->
+                    val file = downloadStore.downloadedFileFor(release) ?: return@collect
+                    val ignored = updatePreferences.ignoredTag.first()
+                    _uiState.update { it.withBackgroundDownload(sourceChannel, release, file.absolutePath, ignored) }
+                }
+            }
+            initialized = true
             if (enabled && !BuildConfig.IS_DEBUG_BUILD) {
+                checkForUpdates(force = false, showNoUpdateFeedback = false)
+            }
+        }
+    }
+
+    fun onReturn() {
+        // Back from the system screen: accepted, the app is about to restart; refused, the banner must work again.
+        if (_uiState.value.isInstalling) {
+            _uiState.update { it.copy(isInstalling = false) }
+            return
+        }
+        if (_uiState.value.showUnknownSourcesDialog) {
+            if (ApkInstaller.canRequestPackageInstalls(context)) installUpdateOrRequestPermission()
+            return
+        }
+        if (!initialized || BuildConfig.IS_DEBUG_BUILD) return
+        viewModelScope.launch {
+            val lastCheck = updatePreferences.lastCheckAtMs.first()
+            if (shouldCheckOnReturn(_uiState.value, lastCheck, System.currentTimeMillis())) {
                 checkForUpdates(force = false, showNoUpdateFeedback = false)
             }
         }
@@ -136,8 +193,7 @@ class UpdateViewModel @Inject constructor(
                             isUpdateAvailable = remoteNewer,
                             isDownloading = false,
                             downloadProgress = null,
-                            downloadedApkPath = downloadedFile?.absolutePath
-                                ?: state.downloadedApkPath.takeIf { remoteNewer && state.update?.tag == update.tag },
+                            downloadedApkPath = downloadedFile?.absolutePath?.takeIf { shouldShow },
                             showBanner = shouldShow || installedUpdate != null,
                             installedUpdate = installedUpdate,
                             showUnknownSourcesDialog = false,
@@ -195,7 +251,8 @@ class UpdateViewModel @Inject constructor(
                 showBanner = false,
                 showUnknownSourcesDialog = false,
                 errorMessage = null,
-                installedUpdate = null
+                installedUpdate = null,
+                downloadedApkPath = null
             )
         }
         val tag = state.update?.tag
@@ -263,6 +320,7 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun downloadUpdate() {
+        if (_uiState.value.isDownloading) return
         val update = _uiState.value.update ?: return
 
         viewModelScope.launch {
@@ -285,6 +343,11 @@ class UpdateViewModel @Inject constructor(
                 }
             }
 
+            if (_uiState.value.update != update) return@launch
+            if (!_uiState.value.showBanner) {
+                _uiState.update { it.copy(isDownloading = false, downloadProgress = null) }
+                return@launch
+            }
             result
                 .onSuccess { file ->
                     _uiState.update {
@@ -298,12 +361,13 @@ class UpdateViewModel @Inject constructor(
                     installUpdateOrRequestPermission()
                 }
                 .onFailure { error ->
+                    Log.w(TAG, "Update download failed", error)
                     _uiState.update {
                         it.copy(
                             isDownloading = false,
                             downloadProgress = null,
                             downloadedApkPath = null,
-                            errorMessage = error.message ?: context.getString(R.string.update_error_download_failed),
+                            errorMessage = context.getString(R.string.update_error_download_failed),
                             showBanner = true
                         )
                     }
@@ -312,11 +376,19 @@ class UpdateViewModel @Inject constructor(
     }
 
     fun installUpdateOrRequestPermission() {
-        val apkPath = _uiState.value.downloadedApkPath ?: return
+        val state = _uiState.value
+        if (state.isInstalling) return
+        val apkPath = state.downloadedApkPath ?: return
+        val tag = state.update?.tag ?: return
+        if (UpdatePlayback.active) {
+            _uiState.update { it.copy(showBanner = true, showUnknownSourcesDialog = false) }
+            return
+        }
         val apkFile = File(apkPath)
         if (!apkFile.exists()) {
             _uiState.update {
                 it.copy(
+                    downloadedApkPath = null,
                     errorMessage = context.getString(R.string.update_error_apk_missing),
                     showBanner = true
                 )
@@ -329,13 +401,33 @@ class UpdateViewModel @Inject constructor(
             return
         }
 
-        _uiState.update { it.copy(showUnknownSourcesDialog = false) }
+        _uiState.update { it.copy(showUnknownSourcesDialog = false, isInstalling = true, errorMessage = null) }
         viewModelScope.launch(Dispatchers.IO) {
-            runCatching { ApkInstaller.install(context, apkFile, background = false) }
-                .onFailure {
-                    Log.w(TAG, "Session install failed, falling back to the system installer", it)
-                    ApkInstaller.launchSystemInstaller(context, apkFile)
+            runCatching {
+                try {
+                    ApkInstaller.install(context, apkFile, tag, background = false)
+                } catch (error: Exception) {
+                    if (UpdatePlayback.active) {
+                        _uiState.update { it.copy(isInstalling = false) }
+                        return@launch
+                    }
+                    Log.w(TAG, "Session install failed, falling back to the system installer", error)
+                    ApkInstaller.launchSystemInstaller(context, apkFile, tag)
                 }
+                // The system may refuse without ever showing its screen.
+                delay(INSTALL_SCREEN_WAIT_MS)
+                _uiState.update { it.copy(isInstalling = false) }
+            }.onFailure { error ->
+                Log.w(TAG, "Unable to install update", error)
+                _uiState.update {
+                    it.copy(
+                        isInstalling = false,
+                        downloadedApkPath = null,
+                        errorMessage = context.getString(R.string.error_generic),
+                        showBanner = true
+                    )
+                }
+            }
         }
     }
 

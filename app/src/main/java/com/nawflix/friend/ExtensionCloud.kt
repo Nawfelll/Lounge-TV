@@ -94,6 +94,10 @@ internal suspend fun syncExtensions(
     var retry=0L
     while(currentCoroutineContext().isActive){
         try{
+            if(!FriendPresence.foreground.value){
+                saved=null
+                FriendPresence.awaitForeground()
+            }
             val account=profile()
             val key=account?.let(token)
             if(account==null || key==null || !FriendPresence.foreground.value){

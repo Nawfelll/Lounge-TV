@@ -40,6 +40,37 @@ internal data class PortraitSet(val pairs: List<JsonObject>, val urls: Map<Strin
 private var cache by mutableStateOf<PortraitSet?>(null)
 internal val LocalPortraits = staticCompositionLocalOf { PortraitSet(emptyList(),emptyMap()) }
 
+/** Once per session. */
+internal suspend fun loadPortraits() {
+    if (cache != null) return
+    cache = withContext(Dispatchers.IO) {
+        val url = URL("https://nawflix-duo.$friendDomain.workers.dev/duos-v2.json")
+        val conn = url.openConnection() as HttpURLConnection
+        try {
+            conn.instanceFollowRedirects = false
+            conn.connectTimeout = 8000
+            conn.readTimeout = 10000
+            check(conn.responseCode == 200)
+            val value = conn.inputStream.bufferedReader().use { r ->
+                val buf = CharArray(262144)
+                var n = 0
+                while (n < buf.size) {
+                    val got = r.read(buf,n,buf.size-n)
+                    if (got < 0) break
+                    n += got
+                }
+                check(n < buf.size)
+                Json.parseToJsonElement(String(buf,0,n)).jsonObject
+            }
+            val urls = value.getValue("heads").jsonObject.mapValues { it.value.jsonPrimitive.content }.filterValues {
+                val uri = URL(it)
+                uri.protocol == "https" && uri.host in trustedHosts && uri.userInfo == null && uri.port == -1
+            }
+            PortraitSet(value.rows("list").filter { it.str("first") in urls && it.str("second") in urls },urls)
+        } finally { conn.disconnect() }
+    }
+}
+
 @Composable
 internal fun Portraits(showRetry:Boolean=true,content: @Composable () -> Unit) {
     var failed by remember { mutableStateOf(false) }
@@ -48,32 +79,7 @@ internal fun Portraits(showRetry:Boolean=true,content: @Composable () -> Unit) {
         if (cache != null) return@LaunchedEffect
         failed = false
         try {
-            cache = withContext(Dispatchers.IO) {
-                val url = URL("https://nawflix-duo.$friendDomain.workers.dev/duos-v2.json")
-                val conn = url.openConnection() as HttpURLConnection
-                try {
-                    conn.instanceFollowRedirects = false
-                    conn.connectTimeout = 8000
-                    conn.readTimeout = 10000
-                    check(conn.responseCode == 200)
-                    val value = conn.inputStream.bufferedReader().use { r ->
-                        val buf = CharArray(262144)
-                        var n = 0
-                        while (n < buf.size) {
-                            val got = r.read(buf,n,buf.size-n)
-                            if (got < 0) break
-                            n += got
-                        }
-                        check(n < buf.size)
-                        Json.parseToJsonElement(String(buf,0,n)).jsonObject
-                    }
-                    val urls = value.getValue("heads").jsonObject.mapValues { it.value.jsonPrimitive.content }.filterValues {
-                        val uri = URL(it)
-                        uri.protocol == "https" && uri.host in trustedHosts && uri.userInfo == null && uri.port == -1
-                    }
-                    PortraitSet(value.rows("list").filter { it.str("first") in urls && it.str("second") in urls },urls)
-                } finally { conn.disconnect() }
-            }
+            loadPortraits()
         } catch (e: CancellationException) { throw e }
         catch (_: Exception) { failed = true }
     }

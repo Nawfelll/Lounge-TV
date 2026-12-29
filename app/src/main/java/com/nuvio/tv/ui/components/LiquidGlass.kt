@@ -27,6 +27,7 @@ import androidx.compose.ui.graphics.drawscope.Stroke
 import androidx.compose.ui.graphics.drawscope.translate
 import androidx.compose.ui.graphics.graphicsLayer
 import androidx.compose.ui.graphics.lerp
+import androidx.compose.ui.graphics.layer.CompositingStrategy
 import androidx.compose.ui.graphics.layer.GraphicsLayer
 import androidx.compose.ui.graphics.layer.drawLayer
 import androidx.compose.ui.graphics.rememberGraphicsLayer
@@ -40,18 +41,30 @@ import kotlin.math.ceil
 
 /** The picture a pane of glass has behind it: a still image, so that the pane is only drawn again when it changes. */
 @Stable
-class GlassBackdrop internal constructor(internal val layer: GraphicsLayer) {
+class GlassBackdrop internal constructor(internal val layer: GraphicsLayer, internal val cachePanes: Boolean) {
     internal var origin by mutableStateOf(Offset.Zero)
     internal var filled by mutableStateOf(false)
+
+    // Keep the modifier stable across recompositions. Only source invalidations (Coil, size,
+    // theme, etc.) should reach record, not redraws of the surrounding page.
+    internal val source = Modifier
+        .onGloballyPositioned { origin = it.positionInWindow() }
+        .graphicsLayer()
+        .drawWithContent {
+            val whole = this
+            layer.record { whole.drawContent() }
+            filled = true
+            drawLayer(layer)
+        }
 }
 
 /** The picture behind the page being drawn, for the bar and the buttons placed on it. */
 val LocalGlassBackdrop = staticCompositionLocalOf<GlassBackdrop?> { null }
 
 @Composable
-fun rememberGlassBackdrop(): GlassBackdrop {
+fun rememberGlassBackdrop(cachePanes: Boolean = false): GlassBackdrop {
     val layer = rememberGraphicsLayer()
-    return remember(layer) { GlassBackdrop(layer) }
+    return remember(layer, cachePanes) { GlassBackdrop(layer, cachePanes) }
 }
 
 object Glass {
@@ -89,14 +102,8 @@ val DarkGlass = Color(0xFF201F26)
 val CandyRest = Color(0xFF8A4F66).copy(alpha = .58f)
 
 /** Makes this content the picture behind the glass. */
-fun Modifier.glassSource(backdrop: GlassBackdrop?): Modifier = if (backdrop == null || !Glass.bends) this else this
-    .onGloballyPositioned { backdrop.origin = it.positionInWindow() }
-    .drawWithContent {
-        val whole = this
-        backdrop.layer.record { whole.drawContent() }
-        if (!backdrop.filled) backdrop.filled = true
-        drawLayer(backdrop.layer)
-    }
+fun Modifier.glassSource(backdrop: GlassBackdrop?): Modifier =
+    if (backdrop == null || !Glass.bends) this else then(backdrop.source)
 
 /** A pane of glass under this content. */
 fun Modifier.liquidGlass(
@@ -118,19 +125,33 @@ fun Modifier.liquidGlass(
             1f to Color.White.copy(alpha = .22f)
         )
         val pane = if (backdrop != null && Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU && size.minDimension > 0f) {
-            val effect = glassEffect(size, corner, line, tint)?.asComposeRenderEffect()
-            obtainGraphicsLayer().apply { renderEffect = effect }
+            glassEffect(size, corner, line, tint)?.asComposeRenderEffect()?.let { effect ->
+                obtainGraphicsLayer().apply { renderEffect = effect }
+            }
         } else {
             null
         }
+        // Keep the filtered pixels, not the animated focus or the text, in a pane-sized HWUI layer.
+        // Its child is live: a new picture or a change in its opacity still invalidates the pane.
+        val filtered = if (pane != null && backdrop?.cachePanes == true) {
+            obtainGraphicsLayer().apply { compositingStrategy = CompositingStrategy.Offscreen }
+        } else null
+        // drawLayer keeps a live reference to the source, including its image and alpha changes.
+        // Only a new pane or a different crop needs a new display list for the effect.
+        var recordedAt: Offset? = null
         onDrawBehind {
-            if (pane?.renderEffect != null && backdrop != null && backdrop.filled) {
-                pane.record(size = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())) {
-                    drawRect(Color(0xFF0D0D0D))
-                    val shift = backdrop.origin - place
-                    translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
+            if (pane != null && backdrop != null && backdrop.filled) {
+                val shift = backdrop.origin - place
+                if (recordedAt != shift) {
+                    val bounds = IntSize(ceil(size.width).toInt(), ceil(size.height).toInt())
+                    pane.record(size = bounds) {
+                        drawRect(Color(0xFF0D0D0D))
+                        translate(shift.x, shift.y) { drawLayer(backdrop.layer) }
+                    }
+                    filtered?.record(size = bounds) { drawLayer(pane) }
+                    recordedAt = shift
                 }
-                drawLayer(pane)
+                drawLayer(filtered ?: pane)
             } else {
                 drawRoundRect(body, cornerRadius = CornerRadius(corner))
                 drawRoundRect(
@@ -182,11 +203,16 @@ half4 main(float2 xy) {
     float facing = dot(n, float2(-0.5547, -0.8321));
 
     // Near the edge we see what lies further in, each colour a little differently.
-    float2 bend = n * curve * bevel * 1.5;
-    float3 c = float3(
-        picture.eval(xy - bend * 0.90).r,
-        picture.eval(xy - bend).g,
-        picture.eval(xy - bend * 1.12).b);
+    float3 c;
+    if (curve == 0.0) {
+        c = picture.eval(xy).rgb;
+    } else {
+        float2 bend = n * curve * bevel * 1.5;
+        c = float3(
+            picture.eval(xy - bend * 0.90).r,
+            picture.eval(xy - bend).g,
+            picture.eval(xy - bend * 1.12).b);
+    }
 
     float grey = dot(c, float3(0.2126, 0.7152, 0.0722));
     c = max(mix(float3(grey), c, 1.4), float3(0.0));

@@ -22,11 +22,14 @@ import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.FlowPreview
 import kotlinx.coroutines.async
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.debounce
 import kotlinx.coroutines.flow.distinctUntilChanged
+import kotlinx.coroutines.flow.emitAll
 import kotlinx.coroutines.flow.first
+import kotlinx.coroutines.flow.flow
 import kotlinx.coroutines.flow.map
 import kotlinx.coroutines.flow.update
 import kotlinx.coroutines.launch
@@ -85,7 +88,23 @@ private data class ModernLayoutPrefs(
     val detailImdbRatingsVisibility: DetailImdbRatingsVisibility = DetailImdbRatingsVisibility.SHOW_ALL,
 )
 
+// Each collector gets one immediate value. Empty presentation inputs must not consume it.
 @OptIn(FlowPreview::class)
+internal fun <T> Flow<T>.debounceExceptFirstReady(
+    isReady: (T) -> Boolean = { true },
+    timeoutMillis: () -> Long
+): Flow<T> = flow {
+    var waiting = true
+    emitAll(this@debounceExceptFirstReady.debounce { value ->
+        if (waiting && isReady(value)) {
+            waiting = false
+            0L
+        } else {
+            timeoutMillis()
+        }
+    })
+}
+
 internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
     val coreLayoutPrefsFlow = combine(
         combine(
@@ -198,7 +217,8 @@ internal fun HomeViewModel.observeLayoutPreferencesPipeline() {
             )
         }
             .distinctUntilChanged()
-            .debounce(300)
+            // Catalog loading waits for the first complete layout.
+            .debounceExceptFirstReady { 300L }
             .collectLatest { prefs ->
                 val effectivePosterLabelsEnabled = if (prefs.layout == HomeLayout.MODERN) {
                     false
@@ -284,7 +304,6 @@ private data class ContinueWatchingPosterOverlay(
     val upcomingItems: List<ContinueWatchingItem>,
 )
 
-@OptIn(FlowPreview::class)
 internal fun HomeViewModel.observeModernHomePresentationPipeline() {
     viewModelScope.launch {
         // Poster URLs are resolved only when the list or the pattern changes.
@@ -347,10 +366,9 @@ internal fun HomeViewModel.observeModernHomePresentationPipeline() {
                     && old.localeTag == new.localeTag
                     && old.catalogRows.size == new.catalogRows.size
             }
-            .debounce {
-                // Use a longer debounce while catalogs are still loading to
-                // avoid repeated expensive presentation builds during the
-                // initial burst of catalog arrivals.
+            .debounceExceptFirstReady(
+                isReady = { input -> input.catalogRows.any { it.items.isNotEmpty() } }
+            ) {
                 if (catalogsLoadInProgress) 300L else 80L
             }
             .collectLatest { input ->

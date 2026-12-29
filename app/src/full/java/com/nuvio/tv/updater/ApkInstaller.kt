@@ -13,6 +13,13 @@ import java.io.File
 
 object ApkInstaller {
 
+    @Suppress("DEPRECATION")
+    fun isExpectedApk(context: Context, apkFile: File, tag: String): Boolean {
+        if (apkFile.name != AbiSelector.fileName(tag)) return false
+        val archive = context.packageManager.getPackageArchiveInfo(apkFile.absolutePath, 0) ?: return false
+        return AbiSelector.matchesArchive(tag, context.packageName, archive.packageName, archive.versionName)
+    }
+
     fun canRequestPackageInstalls(context: Context): Boolean {
         return if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.O) {
             context.packageManager.canRequestPackageInstalls()
@@ -41,9 +48,12 @@ object ApkInstaller {
     fun install(
         context: Context,
         apkFile: File,
+        tag: String,
         background: Boolean,
         withDexMetadata: Boolean = true
     ) {
+        require(isExpectedApk(context, apkFile, tag))
+        check(!UpdatePlayback.active)
         val packageInstaller = context.packageManager.packageInstaller
         val params = PackageInstaller.SessionParams(PackageInstaller.SessionParams.MODE_FULL_INSTALL).apply {
             setAppPackageName(context.packageName)
@@ -64,11 +74,13 @@ object ApkInstaller {
             packageInstaller.openSession(sessionId).use { session ->
                 session.writeFile("base.apk", apkFile)
                 dexMetadata?.let { session.writeFile("base.dm", it) }
+                check(!UpdatePlayback.active)
                 session.commit(
                     UpdateInstallResultReceiver.statusReceiver(
                         context = context,
                         sessionId = sessionId,
                         apkFile = apkFile,
+                        tag = tag,
                         background = background,
                         withDexMetadata = dexMetadata != null
                     ).intentSender
@@ -83,7 +95,8 @@ object ApkInstaller {
     }
 
     /** Hands the APK to the system installer screen, used when the session install cannot be completed. */
-    fun launchSystemInstaller(context: Context, apkFile: File) {
+    fun launchSystemInstaller(context: Context, apkFile: File, tag: String) {
+        require(isExpectedApk(context, apkFile, tag))
         val authority = "${BuildConfig.APPLICATION_ID}.fileprovider"
         val uri = FileProvider.getUriForFile(context, authority, apkFile)
 
@@ -92,7 +105,7 @@ object ApkInstaller {
             .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
             .addFlags(Intent.FLAG_ACTIVITY_NEW_TASK)
 
-        context.startActivity(intent)
+        if (!UpdatePlayback.active) context.startActivity(intent)
     }
 
     private fun PackageInstaller.Session.writeFile(name: String, file: File) {

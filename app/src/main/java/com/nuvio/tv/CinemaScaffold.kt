@@ -1,6 +1,8 @@
 package com.nuvio.tv
 
+import kotlinx.coroutines.coroutineScope
 import kotlinx.coroutines.delay
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.launch
 import com.nuvio.tv.ui.components.FilmOpeningLayer
 import androidx.compose.ui.layout.onPlaced
@@ -56,8 +58,8 @@ internal fun CinemaScaffold(
 ) {
     val tabs = remember {
         listOf(
-            "Accueil" to "home", "Lounge" to com.nuvio.tv.ui.navigation.Screen.Friend.route,
-            "Bibliothèque" to "library", "Playlists" to "playlists", "Rechercher" to "search",
+            "Accueil" to "home", "Bibliothèque" to "library", "Playlists" to "playlists",
+            "Rechercher" to "search", "Lounge" to com.nuvio.tv.ui.navigation.Screen.Friend.route,
             "Paramètres" to "settings"
         )
     }
@@ -82,7 +84,7 @@ internal fun CinemaScaffold(
     DisposableEffect(Unit) { onDispose { UiSounds.suspended = false; UiSounds.inTopBar = false } }
 
     // No extra background here: the root Surface already paints the page colour (one less full-screen layer).
-    val barBackdrop = rememberGlassBackdrop()
+    val barBackdrop = rememberGlassBackdrop(cachePanes = !potato)
     Box(Modifier.fillMaxSize()) {
         CompositionLocalProvider(
             LocalSidebarExpanded provides false,
@@ -105,20 +107,27 @@ internal fun CinemaScaffold(
             // Where each tab lies in the bar, for the drop that slides from one to the other.
             val places = remember(tabs) { mutableStateMapOf<Int, Rect>() }
             var focusedTab by remember { mutableIntStateOf(-1) }
-            val target = places[if (focusedTab >= 0) focusedTab else tabs.indexOfFirst { it.second == routeBase }]
+            val selectedIndex = tabs.indexOfFirst { it.second == routeBase }
+            val target by remember(selectedIndex, places) {
+                derivedStateOf { places[if (focusedTab >= 0) focusedTab else selectedIndex] }
+            }
             val left = remember { Animatable(0f) }
             val right = remember { Animatable(0f) }
-            LaunchedEffect(target) {
-                if (target == null) return@LaunchedEffect
-                if (right.value == 0f || potato) {
-                    left.snapTo(target.left)
-                    right.snapTo(target.right)
-                    return@LaunchedEffect
+            LaunchedEffect(selectedIndex, potato) {
+                snapshotFlow { target }.collectLatest { at ->
+                    if (at == null) return@collectLatest
+                    if (right.value == 0f || potato) {
+                        left.snapTo(at.left)
+                        right.snapTo(at.right)
+                        return@collectLatest
+                    }
+                    // The side that leads goes faster: the drop stretches, then gathers.
+                    val forward = at.left > left.value
+                    coroutineScope {
+                        launch { left.animateTo(at.left, spring(.8f, if (forward) 320f else 900f)) }
+                        launch { right.animateTo(at.right, spring(.8f, if (forward) 900f else 320f)) }
+                    }
                 }
-                // The side that leads goes faster: the drop stretches, then gathers.
-                val forward = target.left > left.value
-                launch { left.animateTo(target.left, spring(.8f, if (forward) 320f else 900f)) }
-                launch { right.animateTo(target.right, spring(.8f, if (forward) 900f else 320f)) }
             }
             Row(Modifier.align(Alignment.TopCenter).padding(top = if (Glass.old) 14.dp else 13.dp)
                 .liquidGlass(20.dp, barBackdrop.takeIf { routeBase == "home" })

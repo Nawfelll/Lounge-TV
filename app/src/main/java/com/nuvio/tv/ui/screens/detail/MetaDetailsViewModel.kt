@@ -116,6 +116,10 @@ class MetaDetailsViewModel @Inject constructor(
     private val isServerItem = ServerItemRef.isServerId(itemId)
     private val itemType: String = savedStateHandle["itemType"] ?: ""
     private val preferredAddonBaseUrl: String? = savedStateHandle["addonBaseUrl"]
+    private val opensToPlay = savedStateHandle.get<Any?>("playOnLoad")?.toString() == "true"
+
+    /** What the home already showed of this title. Only drawn: the state holds it for films alone. */
+    internal val known: Meta? = com.nuvio.tv.ui.components.FilmOpening.known(itemId)?.asKnownPage()
 
     private val _uiState = MutableStateFlow(MetaDetailsUiState())
     private val shuffleVisit = System.nanoTime()
@@ -753,13 +757,17 @@ class MetaDetailsViewModel @Inject constructor(
     }
 
     private fun loadMeta() {
+        val film = known?.takeIf { !opensToPlay && it.playsAtOnce() }
+        if (film != null) _uiState.update { it.copy(isLoading = false, error = null, meta = it.meta ?: film) }
         viewModelScope.launch {
             cancelCommentsRequests()
+            // Resolve the title ID while reading rating settings. Keep the profile source choice below.
+            val lookupIdDeferred = async { resolveMetaLookupId(itemId = itemId, itemType = itemType) }
             val mdbListSettings = mdbListSettingsDataStore.settings.first()
             val isMdbListActive = mdbListRepository.isAvailable(mdbListSettings)
             _uiState.update {
                 it.copy(
-                    isLoading = true,
+                    isLoading = it.meta == null,
                     error = null,
                     episodeImdbRatings = emptyMap(),
                     isEpisodeRatingsLoading = false,
@@ -790,7 +798,7 @@ class MetaDetailsViewModel @Inject constructor(
                 )
             }
 
-            val metaLookupId = resolveMetaLookupId(itemId = itemId, itemType = itemType)
+            val metaLookupId = lookupIdDeferred.await()
             // Update effective content ID as early as possible so watch-progress
             // observers use the canonical (usually IMDB) ID, not the navigation ID.
             if (metaLookupId != itemId) {
@@ -822,11 +830,11 @@ class MetaDetailsViewModel @Inject constructor(
                                 Unit
                             } else {
                                 val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
-                                _uiState.update { it.copy(isLoading = false, error = errorMsg) }
+                                _uiState.update { it.copy(isLoading = false, error = errorMsg.takeIf { _ -> it.meta == null }) }
                             }
                         }
                         NetworkResult.Loading -> {
-                            _uiState.update { it.copy(isLoading = true) }
+                            _uiState.update { it.copy(isLoading = it.meta == null) }
                         }
                     }
                 }
@@ -852,11 +860,11 @@ class MetaDetailsViewModel @Inject constructor(
                             is NetworkResult.Error -> {
                                 if (!tryApplyTmdbFallbackMeta()) {
                                     val errorMsg = buildMetaLoadErrorMessage(result.message, metaLookupId)
-                                    _uiState.update { it.copy(isLoading = false, error = errorMsg) }
+                                    _uiState.update { it.copy(isLoading = false, error = errorMsg.takeIf { _ -> it.meta == null }) }
                                 }
                             }
                             NetworkResult.Loading -> {
-                                _uiState.update { it.copy(isLoading = true) }
+                                _uiState.update { it.copy(isLoading = it.meta == null) }
                             }
                         }
                     }

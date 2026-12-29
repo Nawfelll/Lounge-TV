@@ -37794,3 +37794,13 @@ HSPLcom/nuvio/tv/core/sound/**->**(**)**
 Lcom/nuvio/tv/core/sound/**;
 HSPLcom/nuvio/tv/core/perf/**->**(**)**
 Lcom/nuvio/tv/core/perf/**;
+
+# Lounge startup and home history, including their coroutine classes.
+Lcom/nawflix/friend/FriendPresence**;
+HSPLcom/nawflix/friend/FriendPresence**;->**(**)**
+Lcom/nawflix/friend/FriendAccess**;
+HSPLcom/nawflix/friend/FriendAccess**;->**(**)**
+Lcom/nawflix/friend/FriendHistoryKt**;
+HSPLcom/nawflix/friend/FriendHistoryKt**;->**(**)**
+Lcom/nawflix/friend/HomeHistoryKt**;
+HSPLcom/nawflix/friend/HomeHistoryKt**;->**(**)**

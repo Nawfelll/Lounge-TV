@@ -2452,6 +2452,7 @@
     <string name="update_downloading_ellipsis">Téléchargement…</string>
     <string name="update_downloading_progress">Téléchargement&#160;: %1$d&#160;%%</string>
     <string name="update_preparing_download">Préparation du téléchargement</string>
+    <string name="update_preparing_install">Préparation de l’installation…</string>
     <string name="update_release_notes">Notes de version</string>
     <string name="update_no_release_notes">Aucune note de version n’a été fournie.</string>
     <string name="update_latest_version">Tu utilises la dernière version.</string>

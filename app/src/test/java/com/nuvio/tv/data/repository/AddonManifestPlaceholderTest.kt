@@ -1,11 +1,14 @@
 package com.nuvio.tv.data.repository
 
 import android.content.Context
+import android.content.SharedPreferences
+import com.google.gson.Gson
 import com.nuvio.tv.core.auth.AuthManager
 import com.nuvio.tv.core.sync.AddonSyncService
 import com.nuvio.tv.data.local.AddonPreferences
 import com.nuvio.tv.data.remote.api.AddonApi
 import com.nuvio.tv.data.remote.dto.AddonManifestDto
+import com.nuvio.tv.domain.model.Addon
 import io.mockk.coEvery
 import io.mockk.coVerify
 import io.mockk.every
@@ -28,6 +31,7 @@ import java.io.IOException
 import java.util.concurrent.atomic.AtomicBoolean
 import java.util.concurrent.atomic.AtomicInteger
 import java.util.concurrent.atomic.AtomicLong
+import kotlin.coroutines.CoroutineContext
 
 /**
  * An installed addon whose manifest cannot be fetched must still be emitted, so it stays visible
@@ -53,6 +57,36 @@ class AddonManifestPlaceholderTest {
         const val PLACEHOLDER_VERSION = ""
         /** Mirrors AddonRepositoryImpl.MANIFEST_CACHE_TTL_MS, which is private. */
         const val MANIFEST_CACHE_TTL_MS = 6 * 60 * 60 * 1000L
+    }
+
+    @Test
+    fun `a pending disk read is not a cache miss`() = runTest {
+        val cached = Addon(
+            id = "test-addon", name = REAL_NAME, version = REAL_VERSION,
+            description = null, logo = null, baseUrl = addonUrl,
+            catalogs = emptyList(), types = emptyList(), resources = emptyList()
+        )
+        val disk = mockk<SharedPreferences>(relaxed = true)
+        every { disk.getString("manifests_v2", null) } returns Gson().toJson(mapOf(addonUrl to cached))
+        val context = newContext()
+        every { context.getSharedPreferences("addon_manifest_cache", Context.MODE_PRIVATE) } returns disk
+
+        // Let the installed URLs arrive before the first dispatched task (disk hydration).
+        val tasks = ArrayDeque<Runnable>()
+        val dispatcher = object : CoroutineDispatcher() {
+            override fun dispatch(context: CoroutineContext, block: Runnable) {
+                tasks.addLast(block)
+            }
+        }
+        val harness = newRepository(dispatcher = dispatcher, clock = { 0L }, context = context)
+        val readDisk = tasks.removeFirst()
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(0, harness.manifestCalls.get())
+
+        readDisk.run()
+        while (tasks.isNotEmpty()) tasks.removeFirst().run()
+        assertEquals(listOf(cached), harness.repository.getInstalledAddons().first())
+        assertEquals(0, harness.manifestCalls.get())
     }
 
     @Test
@@ -238,7 +272,8 @@ class AddonManifestPlaceholderTest {
         userSetNames: kotlinx.coroutines.flow.Flow<Map<String, String>> = flowOf(emptyMap()),
         reachable: Boolean = false,
         dispatcher: CoroutineDispatcher = Dispatchers.IO,
-        clock: () -> Long = System::currentTimeMillis
+        clock: () -> Long = System::currentTimeMillis,
+        context: Context = newContext()
     ): Harness {
         val manifestCalls = AtomicInteger()
         val isReachable = AtomicBoolean(reachable)
@@ -263,7 +298,7 @@ class AddonManifestPlaceholderTest {
                 preferences = preferences,
                 addonSyncService = mockk<AddonSyncService>(relaxed = true),
                 authManager = mockk<AuthManager>(relaxed = true),
-                context = newContext(),
+                context = context,
                 dispatcher = dispatcher,
                 clock = clock
             ),

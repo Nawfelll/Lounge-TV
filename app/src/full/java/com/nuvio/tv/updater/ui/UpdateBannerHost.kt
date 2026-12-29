@@ -7,6 +7,7 @@ import androidx.compose.animation.fadeIn
 import androidx.compose.animation.fadeOut
 import androidx.compose.animation.shrinkVertically
 import androidx.compose.animation.core.tween
+import androidx.compose.foundation.focusGroup
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.fillMaxSize
@@ -14,22 +15,40 @@ import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
+import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.focus.FocusRequester
+import androidx.compose.ui.focus.focusRequester
+import androidx.compose.ui.input.key.Key
+import androidx.compose.ui.input.key.KeyEventType
+import androidx.compose.ui.input.key.key
+import androidx.compose.ui.input.key.onPreviewKeyEvent
+import androidx.compose.ui.input.key.type
 import androidx.compose.ui.platform.LocalContext
 import androidx.lifecycle.Lifecycle
 import androidx.lifecycle.LifecycleEventObserver
 import androidx.lifecycle.compose.LocalLifecycleOwner
+import androidx.lifecycle.compose.currentStateAsState
+import androidx.navigation.NavController
+import com.nuvio.tv.core.player.ExternalPlaybackTracker
+import com.nuvio.tv.core.sound.UiSounds
+import com.nuvio.tv.updater.UpdatePlayback
 import com.nuvio.tv.updater.UpdateUiState
+import com.nuvio.tv.updater.blocksUpdates
 import kotlinx.coroutines.delay
 
+@OptIn(androidx.compose.ui.ExperimentalComposeUiApi::class)
 @Composable
 fun UpdateBannerHost(
     state: UpdateUiState,
+    navController: NavController,
+    externalPlaybackTracker: ExternalPlaybackTracker,
+    onReturn: () -> Unit,
     onDismissBanner: () -> Unit,
     onDownload: () -> Unit,
     onInstall: () -> Unit,
@@ -41,29 +60,56 @@ fun UpdateBannerHost(
     val context = LocalContext.current
     val lifecycleOwner = LocalLifecycleOwner.current
     var showReleaseNotes by remember { mutableStateOf(false) }
-    var startupReady by remember { mutableStateOf(false) }
-    var dismissedPromptForTag by remember { mutableStateOf<String?>(null) }
+    val banner = remember { FocusRequester() }
+    val page = remember { FocusRequester() }
+    var route by remember(navController) { mutableStateOf(navController.currentDestination?.route) }
+    var tracking by remember { mutableStateOf(externalPlaybackTracker.isTracking) }
+    val overlay by externalPlaybackTracker.autoNextOverlay.collectAsState()
+    val blocked = blocksUpdates(route, tracking || externalPlaybackTracker.isTracking || overlay != null)
 
-    LaunchedEffect(Unit) {
-        // Let the Nawflix opening motion finish before requesting an update.
-        delay(3_100L)
-        startupReady = true
+    DisposableEffect(navController, externalPlaybackTracker) {
+        UpdatePlayback.tracker = externalPlaybackTracker
+        val listener = NavController.OnDestinationChangedListener { _, destination, _ ->
+            route = destination.route
+            UpdatePlayback.route = route
+            tracking = externalPlaybackTracker.isTracking
+        }
+        navController.addOnDestinationChangedListener(listener)
+        onDispose {
+            navController.removeOnDestinationChangedListener(listener)
+            UpdatePlayback.route = null
+        }
     }
 
-    LaunchedEffect(state.update?.tag) {
+    // Some external players finish tracking asynchronously after the activity resumes.
+    val lifecycleState by lifecycleOwner.lifecycle.currentStateAsState()
+    LaunchedEffect(tracking, lifecycleState) {
+        if (tracking && lifecycleState == Lifecycle.State.RESUMED) {
+            while (externalPlaybackTracker.isTracking) delay(500)
+            tracking = false
+        }
+    }
+
+    LaunchedEffect(state.update?.tag, blocked) {
         showReleaseNotes = false
+        if (blocked && state.showUnknownSourcesDialog) onDismissUnknownSources()
     }
 
-    LaunchedEffect(state.feedbackMessage) {
+    LaunchedEffect(state.feedbackMessage, blocked) {
+        if (blocked) return@LaunchedEffect
         val message = state.feedbackMessage ?: return@LaunchedEffect
         Toast.makeText(context, message, Toast.LENGTH_SHORT).show()
         onFeedbackShown()
     }
 
-    DisposableEffect(lifecycleOwner, state.showUnknownSourcesDialog) {
+    DisposableEffect(lifecycleOwner) {
+        // Adding an observer to an already resumed activity replays ON_RESUME.
+        var paused = false
         val observer = LifecycleEventObserver { _, event ->
-            if (event == Lifecycle.Event.ON_RESUME && state.showUnknownSourcesDialog) {
-                onInstall()
+            if (event == Lifecycle.Event.ON_PAUSE || event == Lifecycle.Event.ON_RESUME) {
+                tracking = externalPlaybackTracker.isTracking
+                if (event == Lifecycle.Event.ON_RESUME && paused) onReturn()
+                paused = event == Lifecycle.Event.ON_PAUSE
             }
         }
         lifecycleOwner.lifecycle.addObserver(observer)
@@ -74,8 +120,10 @@ fun UpdateBannerHost(
     val update = state.update ?: state.installedUpdate
     val showBanner = state.showBanner && update != null
 
+    fun returnToPage(): Boolean = page.restoreFocusedChild() || page.requestFocus()
+
     Column(modifier = Modifier.fillMaxSize()) {
-        AnimatedVisibility(
+        if (!blocked) AnimatedVisibility(
             visible = showBanner,
             enter = expandVertically(
                 expandFrom = Alignment.Top,
@@ -88,6 +136,11 @@ fun UpdateBannerHost(
         ) {
             update?.let {
                 UpdateBanner(
+                    modifier = Modifier.onPreviewKeyEvent { event ->
+                        event.type == KeyEventType.KeyDown && event.key == Key.DirectionDown && returnToPage()
+                    },
+                    bannerRequester = banner,
+                    onLeave = { returnToPage() },
                     state = state,
                     update = it,
                     isInstalledUpdate = state.update == null,
@@ -104,33 +157,30 @@ fun UpdateBannerHost(
             modifier = Modifier
                 .fillMaxWidth()
                 .weight(1f)
+                .onPreviewKeyEvent { event ->
+                    // CinemaScaffold marks the tab row in onFocusChanged and handles Down itself.
+                    if (showBanner && !blocked && UiSounds.inTopBar &&
+                        event.type == KeyEventType.KeyDown && event.key == Key.DirectionUp
+                    ) {
+                        page.saveFocusedChild()
+                        banner.requestFocus()
+                    } else false
+                }
+                .focusRequester(page)
+                .focusGroup()
         ) {
             content()
         }
     }
 
-    if (showReleaseNotes && update != null) {
+    if (!blocked && showReleaseNotes && update != null) {
         UpdateReleaseNotesDialog(
             update = update,
             onDismiss = { showReleaseNotes = false }
         )
     }
 
-    val promptUpdate = state.update?.takeIf {
-        startupReady && state.showBanner && state.isUpdateAvailable && it.tag != dismissedPromptForTag
-    }
-    if (promptUpdate != null) {
-        UpdateAvailableDialog(
-            update = promptUpdate,
-            onUpdate = {
-                dismissedPromptForTag = promptUpdate.tag
-                if (state.downloadedApkPath != null) onInstall() else onDownload()
-            },
-            onLater = { dismissedPromptForTag = promptUpdate.tag }
-        )
-    }
-
-    if (state.showUnknownSourcesDialog) {
+    if (!blocked && state.showUnknownSourcesDialog) {
         UpdateUnknownSourcesDialog(
             onOpenSettings = onOpenUnknownSources,
             onDismiss = onDismissUnknownSources

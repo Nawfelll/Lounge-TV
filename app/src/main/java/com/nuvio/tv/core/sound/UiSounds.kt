@@ -43,7 +43,7 @@ object UiSounds {
     var inTopBar: Boolean = false
 
     private val player = java.util.concurrent.Executors.newSingleThreadExecutor()
-    private var pool: SoundPool? = null
+    @Volatile private var pool: SoundPool? = null
     private val ids = HashMap<Cue, IntArray>()
     private val lastTake = HashMap<Cue, Int>()
     private val lastPlayed = HashMap<Cue, Long>()
@@ -55,6 +55,12 @@ object UiSounds {
         if (pool != null) return
         val app = context.applicationContext
         enabled = app.getSharedPreferences(PREFS, Context.MODE_PRIVATE).getBoolean(KEY_ENABLED, true)
+        // Publish the sample IDs through pool only after all loads have been submitted.
+        player.execute { loadSamples(app) }
+    }
+
+    private fun loadSamples(app: Context) {
+        if (pool != null) return
         val sp = SoundPool.Builder()
             .setMaxStreams(3)
             .setAudioAttributes(
@@ -68,14 +74,14 @@ object UiSounds {
             if (status != 0) return@setOnLoadCompleteListener
             val playIntroNow = synchronized(this) {
                 loaded += sampleId
-                sampleId == introId && introRequested
+                introRequested && sampleId == introId
             }
             if (playIntroNow) sp.play(sampleId, INTRO_VOLUME, INTRO_VOLUME, 1, 0, 1f)
         }
+        introId = sp.load(app, R.raw.nawflix_intro_chime, 1)
         Cue.values().forEach { cue ->
             ids[cue] = IntArray(cue.rawRes.size) { sp.load(app, cue.rawRes[it], 1) }
         }
-        introId = sp.load(app, R.raw.nawflix_intro_chime, 1)
         pool = sp
     }
 
@@ -104,12 +110,15 @@ object UiSounds {
     /** Plays the intro now, or as soon as the sample has finished loading. */
     fun playIntro() {
         if (!enabled) return
-        val sp = pool ?: return
-        val ready = synchronized(this) {
-            introRequested = true
-            introId in loaded
+        // Queue behind initialization so an early splash cannot lose its chime.
+        player.execute {
+            val sp = pool ?: return@execute
+            val ready = synchronized(this) {
+                introRequested = true
+                introId in loaded
+            }
+            if (ready) sp.play(introId, INTRO_VOLUME, INTRO_VOLUME, 1, 0, 1f)
         }
-        if (ready) sp.play(introId, INTRO_VOLUME, INTRO_VOLUME, 1, 0, 1f)
     }
 
     /** Maps a remote key press to a cue. Called from Activity.dispatchKeyEvent. */

@@ -16,6 +16,16 @@ import com.nuvio.tv.domain.model.MetaPreview
 import com.nuvio.tv.domain.model.WatchProgress
 
 @Immutable
+data class CinemaHeroSettings(
+    val catalogOrder: List<String>,
+    val disabledCatalogs: Set<String>,
+    val followAddonsOrder: Boolean,
+    val hideUnreleased: Boolean,
+    val heroCatalogKeys: List<String>,
+    val heroSectionEnabled: Boolean
+)
+
+@Immutable
 data class HomeUiState(
     val catalogRows: List<CatalogRow> = emptyList(),
     val continueWatchingItems: List<ContinueWatchingItem> = emptyList(),
@@ -75,7 +85,8 @@ data class HomeUiState(
     val customPosterEnabledScreens: Set<com.nuvio.tv.core.poster.CustomPosterScreen> =
         com.nuvio.tv.core.poster.CustomPosterScreen.ALL,
     val mdbListShowOnHero: Boolean = false,
-    val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER
+    val mdbListRatingOrder: List<String> = com.nuvio.tv.domain.model.MDBListSettings.DEFAULT_RATING_ORDER,
+    val cinemaHeroSettings: CinemaHeroSettings? = null
 )
 
 @Immutable

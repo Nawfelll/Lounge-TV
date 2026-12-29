@@ -16,9 +16,11 @@ import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.repository.CatalogRepository
 import dagger.hilt.android.qualifiers.ApplicationContext
 import kotlinx.coroutines.CancellationException
+import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.flow.Flow
 import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.flow.flow
+import kotlinx.coroutines.flow.flowOn
 import java.net.URLEncoder
 import javax.inject.Inject
 import javax.inject.Singleton
@@ -46,7 +48,7 @@ class CatalogRepositoryImpl @Inject constructor(
         extraArgs: Map<String, String>,
         supportsSkip: Boolean,
         posterScreen: com.nuvio.tv.core.poster.CustomPosterScreen
-    ): Flow<NetworkResult<CatalogRow>> = flow {
+    ): Flow<NetworkResult<CatalogRow>> = flow<NetworkResult<CatalogRow>> {
         emit(NetworkResult.Loading)
 
         if (ServerCatalog.isServerAddon(addonBaseUrl)) {
@@ -114,7 +116,7 @@ class CatalogRepositoryImpl @Inject constructor(
             }
             NetworkResult.Loading -> { /* Already emitted */ }
         }
-    }
+    }.flowOn(Dispatchers.Default)
 
     private fun buildCatalogUrl(
         baseUrl: String,

@@ -13,6 +13,7 @@ import androidx.compose.runtime.*
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.draw.drawBehind
 import androidx.compose.ui.focus.*
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
@@ -56,7 +57,7 @@ internal fun Button(text:String,modifier:Modifier=Modifier,accent:Boolean=false,
     },androidx.compose.animation.core.tween(130))
     val foreground=if(focus||hover) ink else Color.White
     Row(modifier.onFocusChanged{focus=it.isFocused}
-        .then(if(accent)Modifier.liquidGlass(28.dp,null,com.nuvio.tv.ui.components.CandyRest) else Modifier).clip(pill).background(fill)
+        .then(if(accent)Modifier.liquidGlass(28.dp,null,com.nuvio.tv.ui.components.CandyRest) else Modifier).clip(pill).drawBehind{drawRect(fill)}
         .border(2.dp,if(focus)Color.White else Color.Transparent,pill)
         .clickable(interactionSource=source,indication=null,role=Role.Button,onClick=click)
         .padding(horizontal=if(LocalSmall.current)14.dp else 18.dp,vertical=11.dp),

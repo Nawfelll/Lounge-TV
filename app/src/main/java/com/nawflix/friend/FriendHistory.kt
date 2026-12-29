@@ -50,7 +50,7 @@ private class WatchSession(val repo:PartyRepository,val owner:()->String?,val lo
         if(owner()==account) FriendAccess.read(load(friendStore(account))) else null
 }
 private class Prompt(val viewing:Viewing,val service:WatchSession,val key:String,val recorded:Boolean)
-private var active:WatchSession? = null
+@Volatile private var active:WatchSession? = null
 
 internal fun currentSocialClient():FriendClient? {
     val host=active ?: return null
@@ -150,7 +150,9 @@ internal fun HistoryHost(repo:PartyRepository,owner:()->String?,load:(String)->S
     LaunchedEffect(item){
         while(isActive) {
             delay(700)
-            if(host.owner()!=item.viewing.account || host.access(item.viewing.account)?.token!=item.key){close();break}
+            FriendPresence.awaitForeground()
+            val token=withContext(Dispatchers.IO){host.access(item.viewing.account)?.token}
+            if(host.owner()!=item.viewing.account || token!=item.key){close();break}
         }
     }
     Dialog(onDismissRequest={if(!busy)close()}){
@@ -329,12 +331,13 @@ internal fun FriendReminder(){
         var previous:String?=null
         var fetched=0L
         while(isActive){
+            FriendPresence.awaitForeground()
             val svc=active
             val owner=svc?.owner?.invoke()
             val now=System.currentTimeMillis()
             if(owner!=previous){next=null;fetched=0;previous=owner}
             if(svc!=null && owner!=null && FriendPresence.foreground.value && now-fetched !in 0L..180000L){
-                val access=svc.access(owner)
+                val access=withContext(Dispatchers.IO){svc.access(owner)}
                 if(access==null){next=null;fetched=now-165000}
                 else{
                     try{

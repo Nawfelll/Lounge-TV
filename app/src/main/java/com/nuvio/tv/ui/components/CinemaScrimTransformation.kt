@@ -35,6 +35,8 @@ class CinemaScrimTransformation(
         canvas.drawBitmap(input, Rect(0, 0, input.width, input.height), Rect(0, 0, outW, outH), imagePaint)
 
         canvas.drawBitmap(scrim, null, Rect(0, 0, outW, outH), imagePaint)
+        // The image covers the whole output and the scrim uses SRC_OVER.
+        if (!input.hasAlpha()) out.setHasAlpha(false)
         return out
     }
 }
