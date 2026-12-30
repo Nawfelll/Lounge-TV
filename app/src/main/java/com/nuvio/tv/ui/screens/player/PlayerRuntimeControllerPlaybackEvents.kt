@@ -920,8 +920,8 @@ internal fun PlayerRuntimeController.saveWatchProgressInternal(position: Long, d
     channel?.let { channel ->
         channel.onPlaying(currentVideoId)
         if (duration > 0L && position >= duration * CHANNEL_WATCHED_THRESHOLD) channel.onWatched(currentVideoId)
-        return
     }
+    if (leavesNoTrace) return
     if (contentType.equals("cloud", ignoreCase = true)) {
         saveCloudLibraryProgress(position, duration, completed = false)
         return
@@ -1012,7 +1012,7 @@ internal fun PlayerRuntimeController.refreshScrobbleItem() {
 }
 
 internal fun PlayerRuntimeController.buildScrobbleItem(): TrackingMediaReference? {
-    if (channel != null) return null
+    if (leavesNoTrace) return null
     val rawContentId = contentId ?: return null
     val isServerItem = ServerItemRef.isServerId(rawContentId)
     val parentMetaId = if (isServerItem) serverImdbId(rawContentId) ?: return null else rawContentId

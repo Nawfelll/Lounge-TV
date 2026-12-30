@@ -50,54 +50,31 @@ import com.nuvio.tv.core.playlist.SagaOrder
 import com.nuvio.tv.core.playlist.Sagas
 import com.nuvio.tv.core.playlist.playlistName
 import com.nuvio.tv.data.local.PlaylistStore
-import com.nuvio.tv.domain.model.LibraryEntryInput
 import com.nuvio.tv.domain.model.PlaylistItem
-import com.nuvio.tv.domain.repository.LibraryRepository
 import com.nuvio.tv.domain.repository.WatchProgressRepository
 import com.nuvio.tv.ui.components.Glass
 import com.nuvio.tv.ui.components.NuvioDialog
 import androidx.compose.runtime.collectAsState
 import kotlinx.coroutines.flow.Flow
 import dagger.hilt.android.lifecycle.HiltViewModel
-import kotlinx.coroutines.delay
-import kotlinx.coroutines.flow.first
 import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 @HiltViewModel
 class SagaViewModel @Inject constructor(
-    private val library: LibraryRepository,
     private val playlists: PlaylistStore,
     progress: WatchProgressRepository
 ) : ViewModel() {
     /** The films already seen. */
     val seen: Flow<Set<String>> = progress.observeWatchedMovieIds()
 
-    /** Saves the films of a saga, and makes the playlist that plays them one after the other. */
+    /** Makes the playlist that plays a saga in the chosen order. The library is left alone. */
     fun add(saga: Saga, order: SagaOrder, done: () -> Unit) {
         viewModelScope.launch {
-            // The library shows the last added first: added backwards, the first film leads.
-            for (film in order.films.asReversed()) {
-                if (!library.isInLibrary(film.id, film.type).first()) {
-                    library.toggleDefault(
-                        LibraryEntryInput(
-                            itemId = film.id,
-                            itemType = film.type,
-                            title = film.name,
-                            year = film.year.toIntOrNull(),
-                            imdbId = film.id,
-                            poster = film.poster,
-                            releaseInfo = film.year
-                        )
-                    )
-                    delay(3)
-                }
-            }
-            val name = saga.playlistName(order)
-            if (playlists.playlists.first().none { it.name == name }) {
-                val id = playlists.create(name)
-                order.films.forEach { playlists.toggle(id, PlaylistItem(it.id, it.type, it.name, poster = it.poster)) }
-            }
+            playlists.createOrdered(
+                saga.playlistName(order),
+                order.films.map { PlaylistItem(it.id, it.type, it.name, poster = it.poster) }
+            )
             done()
         }
     }
@@ -125,7 +102,7 @@ fun SagaButton(metaId: String, imdbId: String?, onFocused: () -> Unit) {
     val add = { order: SagaOrder ->
         open = false
         viewModel.add(saga, order) {
-            Toast.makeText(context, "Saga ajoutée à ta bibliothèque et en playlist.", Toast.LENGTH_LONG).show()
+            Toast.makeText(context, "Saga ajoutée dans Playlists, dans l'ordre choisi.", Toast.LENGTH_LONG).show()
         }
     }
     if (!Glass.old) {
@@ -159,7 +136,7 @@ fun SagaButton(metaId: String, imdbId: String?, onFocused: () -> Unit) {
         SagaPosters(order, here)
         Button(
             onClick = { add(order) }
-        ) { Text("Ajouter la saga à ma bibliothèque") }
+        ) { Text("Ajouter la saga aux playlists") }
     }
 }
 

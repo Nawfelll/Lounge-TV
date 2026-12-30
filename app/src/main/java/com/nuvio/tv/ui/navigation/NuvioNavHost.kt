@@ -45,7 +45,9 @@ import com.nuvio.tv.ui.screens.home.HomeScreen
 import com.nuvio.tv.ui.screens.addon.AddonManagerScreen
 import com.nuvio.tv.ui.screens.addon.CatalogOrderScreen
 import com.nuvio.tv.ui.screens.library.LibraryScreen
+import com.nuvio.tv.ui.screens.library.PlaylistStart
 import com.nuvio.tv.ui.screens.library.PlaylistsScreen
+import com.nuvio.tv.ui.screens.library.message
 import com.nuvio.tv.ui.screens.player.PlayerExitReason
 import com.nuvio.tv.ui.screens.player.PlayerScreen
 import com.nuvio.tv.ui.screens.player.PostPlayRecommendation
@@ -149,7 +151,8 @@ private fun PlaybackNavHost(
                 year = pick.meta.releaseInfo,
                 contentId = pick.meta.id,
                 contentName = pick.meta.name,
-                startFromBeginning = true,
+                // Following the list resumes what was left halfway. At random it always starts from the beginning.
+                startFromBeginning = !channel.followsList,
                 contentLanguage = pick.meta.resolveContentLanguage()
             )
         ) {
@@ -165,7 +168,7 @@ private fun PlaybackNavHost(
                 !onPlaybackRoute() -> Unit
                 pick != null -> showOnChannel(pick)
                 else -> {
-                    Toast.makeText(context, R.string.playlist_nothing_to_play, Toast.LENGTH_LONG).show()
+                    Toast.makeText(context, channel.lineStop.message(context), Toast.LENGTH_LONG).show()
                     navController.popBackStack()
                 }
             }
@@ -1329,10 +1332,10 @@ private fun PlaybackNavHost(
 
         composable(Screen.Playlists.route) {
             PlaylistsScreen(
-                onPlay = { playlistId, inOrder ->
-                    val pick = channel.start(playlistId, inOrder)
+                onPlay = { playlistId, mode ->
+                    val pick = channel.start(playlistId, mode)
                     if (pick != null) showOnChannel(pick)
-                    pick != null
+                    PlaylistStart(pick != null, channel.lineStop).also { if (pick == null) channel.stop() }
                 },
                 onNavigateToDetail = { itemId, itemType, addonBaseUrl ->
                     navController.navigate(

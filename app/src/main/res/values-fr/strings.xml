@@ -2158,7 +2158,18 @@
     <string name="playlist_held_two">Dans %1$s et %2$s</string>
     <string name="playlist_held_many">Dans %1$d playlists</string>
     <string name="playlist_start">Lancer au hasard</string>
-    <string name="playlist_start_in_order">Lancer dans l’ordre</string>
+    <string name="playlist_play">Lancer</string>
+    <string name="playlist_skip">Passer</string>
+    <string name="playlist_start_over">Recommencer</string>
+    <string name="playlist_start_mixed">Alterner les séries</string>
+    <string name="playlist_up_next">%1$s · à suivre : %2$s</string>
+    <string name="playlist_finished">%1$s · terminée</string>
+    <string name="playlist_finished_message">Playlist terminée.</string>
+    <string name="playlist_unplayable">« %1$s » ne démarre pas pour le moment. Réessaie, ou choisis Passer dans la playlist.</string>
+    <string name="playlist_position">Numéro %1$d sur %2$d</string>
+    <string name="playlist_move_earlier">Mettre avant</string>
+    <string name="playlist_move_later">Mettre après</string>
+    <string name="playlist_next_in_list">Suite de la playlist</string>
     <string name="playlist_seasons">Changer les saisons</string>
     <string name="playlist_seasons_all">Tout cocher</string>
     <string name="playlist_seasons_none">Tout décocher</string>
@@ -2183,7 +2194,6 @@
     <string name="playlist_delete_title">Supprimer « %1$s » ?</string>
     <string name="playlist_delete_message">Les films et séries qu’elle contient restent dans Lounge.</string>
     <string name="playlist_empty_hint">Crée ta propre chaîne télé : mets des films et des séries dans une playlist, lance-la, et les épisodes s’enchaînent.</string>
-    <string name="playlist_channel_hint">%1$s · les épisodes s’enchaînent, comme à la télé</string>
     <string name="playlist_no_title">Vide pour l’instant. Ouvre un film ou une série et choisis « Ajouter à une playlist ».</string>
     <string name="playlist_nothing_to_play">Rien à lire dans cette playlist pour le moment.</string>
     <string name="playlist_receive_title">Recevoir les playlists de %1$s ?</string>

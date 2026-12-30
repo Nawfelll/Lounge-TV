@@ -31,6 +31,7 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
     var initial by remember{mutableStateOf<Pick?>(null)}
     var data by remember(page){mutableStateOf<JsonObject?>(null)}
     var error by remember{mutableStateOf("")}
+    var notice by remember{mutableStateOf("")}
     var revisionLocal by remember{mutableStateOf(0)}
     var busy by remember{mutableStateOf(false)}
     var confirm by remember{mutableStateOf("")}
@@ -41,8 +42,9 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
     var voting by remember(page){mutableStateOf(false)}
     val scope=rememberCoroutineScope()
     val contacts=info.rows("contacts").filter{it.str("kind")=="friend"}
-    fun go(next:String){
-        mode="films";page=next;proposed=Pick("");editing=false;confirm="";initial=null;error=""
+    LaunchedEffect(notice){if(notice.isNotBlank()){delay(9000);notice=""}}
+    fun go(next:String,open:String="films"){
+        mode=open;page=next;proposed=Pick("");editing=false;confirm="";initial=null;error=""
     }
     androidx.activity.compose.BackHandler(enabled=page!="all"){
         when{
@@ -65,14 +67,21 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
             error=if(data==null)(e as? FriendError)?.reason?:"Groupes indisponibles." else "Connexion interrompue. Nouvelle tentative automatique."
         }
     }
+    var invitedNobody by remember{mutableStateOf(false)}
     fun act(action:String,club:String=page,body:JsonObjectBuilder.()->Unit={}){
         if(busy || voting)return
         busy=true
+        notice=""
         scope.launch{
             try{
                 val result=client.call("f-$action"){put("club",club);body()}
                 when(action){
-                    "new-group"->go(result.str("id"))
+                    // Without an invited friend, the next step is sharing the code.
+                    "new-group"->go(result.str("id"),if(invitedNobody)"members" else "films")
+                    "ask-group"->if(result.str("status")=="waiting")
+                        notice="Demande envoyée. Tu entreras dans « "+result.str("name")+" » dès que "+result.str("owner")+" aura accepté."
+                        else go(result.str("id"))
+                    "befriend"->notice=if(result.str("relation")=="friend")"Vous êtes maintenant amis." else "Demande d’ami envoyée."
                     "join-group"->go(club)
                     "leave-group","close-group"->go("all")
                     "invite-members"->mode="members"
@@ -85,7 +94,7 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
                 }
                 error="";confirm="";revisionLocal++
             }catch(e:CancellationException){throw e}
-            catch(e:Exception){error=if(action=="pick")"Vérifie le titre. Il est peut-être déjà dans la liste." else (e as? FriendError)?.reason?:"Actualise le groupe."}
+            catch(e:Exception){error=groupError(action,e)}
             finally{busy=false}
         }
     }
@@ -118,6 +127,7 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         }
     }
     if(error!="")Label(error,15,pink)
+    if(notice!="")Label(notice,15,Color.White)
     if(page=="new"){
         var group by remember{mutableStateOf("")}
         var style by remember{mutableStateOf("hd-tt0892769")}
@@ -132,8 +142,11 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         Label("Inviter des amis",18,Color.White,true)
         val invited=data?.rows("members").orEmpty().map{it.str("edge")}
         ContactSelector(contacts.filter{it.str("id") !in invited},selected){selected=it}
-        if(selected.isNotEmpty() && (!creating || group.isNotBlank()))
+        if(creating && group.isBlank())Label("Donne un nom au groupe.",14,muted)
+        else if(creating && selected.isEmpty())Label("Tu peux aussi le créer seul, puis partager son code.",14,muted)
+        if(if(creating)group.isNotBlank() else selected.isNotEmpty())
             Button(if(creating)"Créer le groupe" else "Envoyer les invitations",accent=true){
+                invitedNobody=selected.isEmpty()
                 act(if(creating)"new-group" else "invite-members"){
                     if(creating){put("name",group.trim());put("banner",style)}
                     put("ids",JsonArray(selected.map{JsonPrimitive(it)}))
@@ -149,13 +162,14 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
         val groups=value.rows("groups")
         if(groups.isEmpty()){
             Feature("office34","Ton premier groupe","Gardez une liste de films en commun, votez pour vos préférés et programmez vos séances.") {
-                if(contacts.isEmpty())OpenInvite()
-                else Button("Nouveau groupe",accent=true,icon=Icons.Outlined.GroupAdd){go("new")}
+                Button("Nouveau groupe",accent=true,icon=Icons.Outlined.GroupAdd){go("new")}
             }
+            AskedGroups(value.rows("asked")){act("drop-ask"){put("ask",it)}}
+            JoinWithCode(busy){act("ask-group"){put("code",it)}}
             return
         }
         Section("Mes groupes"){
-            if(contacts.isNotEmpty())Button("Nouveau groupe",accent=true,icon=Icons.Outlined.GroupAdd){go("new")}
+            Button("Nouveau groupe",accent=true,icon=Icons.Outlined.GroupAdd){go("new")}
         }
         val count=if(groups.size>1 && !LocalSmall.current)2 else 1
         groups.chunked(count).forEach{line->
@@ -174,6 +188,8 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
                     Label(g.str("name"),23,Color.White,true)
                     val n=g.str("total")
                     Label(if(n=="1")"1 membre" else "$n membres",15,pale)
+                    val asks=g.str("asks").toIntOrNull()?:0
+                    if(asks>0)Short(if(asks==1)"1 demande à traiter" else "$asks demandes à traiter",14,pink)
                     Row(verticalAlignment=Alignment.CenterVertically){
                         Short("Ouvrir",14,pink)
                         Glyph(Icons.Outlined.ChevronRight,18,pink)
@@ -192,6 +208,8 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
            if(line.size<count)Spacer(Modifier.weight(1f))
           }
         }
+        AskedGroups(value.rows("asked")){act("drop-ask"){put("ask",it)}}
+        JoinWithCode(busy){act("ask-group"){put("code",it)}}
         return
     }
     val mine=value.flag("mine")
@@ -202,7 +220,8 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
     val tabs=linkedMapOf("films" to "Films à voir")
     if(canVote)tabs["top"]="Classement"
     if(together)tabs["draw"]=if(canVote)"Tirage" else "Départager"
-    tabs["members"]="Membres"
+    val requests=if(mine)value.rows("requests") else emptyList()
+    tabs["members"]=if(requests.isEmpty())"Membres" else "Membres ("+requests.size+")"
     LaunchedEffect(count){
         if(!together && mode in listOf("top","calendar","draw","awards"))mode="films"
         if(together && !canVote && mode=="top")mode="draw"
@@ -284,21 +303,26 @@ internal fun FriendGroups(info:JsonObject,client:FriendClient,revision:Long,room
             }
             return@stage
         }
+        GroupRequests(requests,{act("grant-ask"){put("ask",it)}}){act("drop-ask"){put("ask",it)}}
         members.forEach{m->
             Row(Modifier.fillMaxWidth().background(surface,field).padding(12.dp),verticalAlignment=Alignment.CenterVertically,horizontalArrangement=Arrangement.spacedBy(12.dp)){
                 Face(m.str("portrait"),m.str("name"),38)
                 Box(Modifier.weight(1f)){Short(m.str("name"))}
                 if(!m.flag("accepted"))Short("Invitation envoyée",14,muted)
+                MemberFriendship(m){act("befriend"){put("member",it)}}
                 if(mine && !m.flag("self")){
                     val edge=m.str("edge")
-                    if(confirm==edge){
+                    val ref=m.str("ref")
+                    val chosen=ref.ifBlank{edge}
+                    if(confirm==chosen){
                         TextAction("Annuler"){confirm=""}
-                        Button("Confirmer le retrait"){act("remove-seat"){put("edge",edge)}}
-                    }else TextAction("Retirer"){confirm=edge}
+                        Button("Confirmer le retrait"){act("remove-seat"){if(ref.isBlank())put("edge",edge) else put("member",ref)}}
+                    }else TextAction("Retirer"){confirm=chosen}
                 }
             }
         }
         if(mine)Button("Inviter d’autres amis",accent=true){mode="invite"}
+        GroupCodeCard(value.str("code"),mine){on->act("group-code"){put("on",on)}}
     }else{
         val ranked=mode=="top"
         if(!ranked){

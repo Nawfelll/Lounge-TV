@@ -139,7 +139,7 @@ internal fun SagaWindow(
         }
         Posters(order, here, seen, onOpen)
         Box(Modifier.padding(start = 28.dp, end = 28.dp, bottom = 18.dp)) {
-            Pill("＋  Ajouter à ma bibliothèque", lit = false, ground = .14f) { onAdd(order) }
+            Pill("＋  Ajouter aux playlists", lit = false, ground = .14f) { onAdd(order) }
         }
     }
 }

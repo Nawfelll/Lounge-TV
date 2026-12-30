@@ -93,7 +93,7 @@ internal fun InvitationCode(code: String) {
         Box(Modifier.weight(1f,fill=false)){
             Label(label,if(LocalSmall.current||code.length>21)18 else 24,pink,true)
         }
-        if (handle || code.startsWith("D") || code.startsWith("F") || code.startsWith("N")) QuietAction(status.ifEmpty { "Copier" },Icons.Outlined.ContentCopy) {
+        if (handle || code.startsWith("D") || code.startsWith("F") || code.startsWith("N") || code.startsWith("G")) QuietAction(status.ifEmpty { "Copier" },Icons.Outlined.ContentCopy) {
             status = runCatching { clipboard.setText(androidx.compose.ui.text.AnnotatedString(code)) }
                 .fold({ "Copié" },{ "Copie indisponible" })
         }

@@ -3013,7 +3013,9 @@ private fun PlayerControlsOverlay(
                         ControlButton(
                             icon = Icons.Default.SkipNext,
                             contentDescription = stringResource(
-                                if (viewModel.isChannel) R.string.playlist_next else R.string.next_episode_label
+                                if (viewModel.leavesNoTrace) R.string.playlist_next
+                                else if (viewModel.isChannel) R.string.playlist_next_in_list
+                                else R.string.next_episode_label
                             ),
                             onClick = onPlayNextEpisode,
                             upFocusRequester = progressUpTarget,
@@ -4656,7 +4658,7 @@ private fun FriendViewing(vm: PlayerViewModel, state: PlayerUiState) {
         state.contentName?.takeIf { it.isNotBlank() } ?: state.title,
         state.currentSeason, state.currentEpisode,timeline.currentPosition,timeline.duration,
         state.isPlaying,state.playbackEnded,!timeline.isLive && state.error==null,
-        state.currentEpisode==null && state.contentType.equals("movie",true),!vm.isChannel,
+        state.currentEpisode==null && state.contentType.equals("movie",true),!vm.leavesNoTrace,
         state.friendGenre, state.friendDirector,
         credits=state.activeSkipInterval?.type?.let{it=="movie-credits" || it=="outro" || it=="ed"},
         mediaId=vm.partyMedia.metaId

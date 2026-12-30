@@ -11,8 +11,26 @@ data class Playlist(
     val name: String,
     val items: List<PlaylistItem> = emptyList(),
     /** Discovery: now and then the channel plays a title the playlist does not hold yet. */
-    val discovery: Boolean = false
+    val discovery: Boolean = false,
+    /** Made from a saga: it only plays in the order of the list. Versions up to 3.0.8 may send back null. */
+    val ordered: Boolean? = null
 )
+
+/** Where a playlist stands: the titles passed, and when it was last started over. */
+@JsonClass(generateAdapter = true)
+data class PlaylistRun(
+    val since: Long = 0L,
+    val passed: Set<String> = emptySet()
+)
+
+/** Puts the item [itemKey] [by] places further, or earlier when negative. */
+fun Playlist.moved(itemKey: String, by: Int): Playlist {
+    val from = items.indexOfFirst { it.key == itemKey }
+    if (from < 0) return this
+    val to = (from + by).coerceIn(0, items.lastIndex)
+    if (to == from) return this
+    return copy(items = items.toMutableList().apply { add(to, removeAt(from)) })
+}
 
 /** A film or a series, or a link to another playlist when [type] is [PLAYLIST_TYPE]. */
 @Immutable

@@ -9,7 +9,9 @@ import com.nuvio.tv.core.profile.ProfileManager
 import com.nuvio.tv.domain.model.Playlist
 import com.nuvio.tv.domain.model.PlaylistItem
 import com.nuvio.tv.domain.model.PlaylistPlay
+import com.nuvio.tv.domain.model.PlaylistRun
 import com.nuvio.tv.domain.model.mergedWith
+import com.nuvio.tv.domain.model.moved
 import com.nuvio.tv.domain.model.wouldLoop
 import com.squareup.moshi.Moshi
 import com.squareup.moshi.Types
@@ -47,6 +49,12 @@ class PlaylistStore @Inject constructor(
     private val orderAdapter by lazy {
         moshi.adapter<Map<String, String>>(
             Types.newParameterizedType(Map::class.java, String::class.java, String::class.java)
+        )
+    }
+
+    private val runsAdapter by lazy {
+        moshi.adapter<Map<String, PlaylistRun>>(
+            Types.newParameterizedType(Map::class.java, String::class.java, PlaylistRun::class.java)
         )
     }
 
@@ -95,6 +103,30 @@ class PlaylistStore @Inject constructor(
         store().edit { it[ORDER] = orderAdapter.toJson(readOrder(it[ORDER]) + (titleKey to "${place.key}@${place.at}")) }
     }
 
+    /** Where the playlist [id] stands in its list. */
+    suspend fun run(id: String): PlaylistRun = readRuns(store().data.first()[RUNS])[id] ?: PlaylistRun()
+
+    /** Emits whenever what comes next in a list may have changed. */
+    val lineChanges: Flow<Any> = profileManager.activeProfileId
+        .flatMapLatest { profileId -> factory.get(profileId, FEATURE).data }
+        .map { Triple(it[PLAYLISTS], it[RUNS], it[ORDER]) }
+        .distinctUntilChanged()
+
+    /** The title [itemKey] is behind: watched, or passed by the user. */
+    suspend fun pass(id: String, itemKey: String) = editRun(id) { it.copy(passed = it.passed + itemKey) }
+
+    /** The playlist plays again from its first title. */
+    suspend fun startOver(id: String) = editRun(id) { PlaylistRun(since = System.currentTimeMillis()) }
+
+    private suspend fun editRun(id: String, change: (PlaylistRun) -> PlaylistRun) {
+        store().edit { preferences ->
+            // The runs of deleted playlists go with them.
+            val known = readPlaylists(preferences[PLAYLISTS]).map { it.id }.toSet()
+            val runs = readRuns(preferences[RUNS])
+            preferences[RUNS] = runsAdapter.toJson(runs.filterKeys { it in known } + (id to change(runs[id] ?: PlaylistRun())))
+        }
+    }
+
     /** Version 2.0.0 wrote no date. */
     private fun readPlace(saved: String) =
         SeriesPlace(saved.substringBefore('@'), saved.substringAfter('@', "").toLongOrNull() ?: 0L)
@@ -104,6 +136,20 @@ class PlaylistStore @Inject constructor(
             if (playlist.id != id) playlist
             else playlist.copy(items = playlist.items.map { if (it.key == itemKey) it.copy(hiddenSeasons = seasons) else it })
         }
+    }
+
+    /** Makes the playlist [name] that plays [items] in this very order. One made earlier under that name is kept. */
+    suspend fun createOrdered(name: String, items: List<PlaylistItem>) = edit { all ->
+        if (all.any { it.name == name.trim() }) {
+            all.map { if (it.name == name.trim()) it.copy(ordered = true) else it }
+        } else {
+            all + Playlist(UUID.randomUUID().toString(), name.trim(), items.distinctBy { it.key }, ordered = true)
+        }
+    }
+
+    /** Moves a title [by] places in the list. */
+    suspend fun move(id: String, itemKey: String, by: Int) = edit { all ->
+        all.map { if (it.id == id) it.moved(itemKey, by) else it }
     }
 
     suspend fun setDiscovery(id: String, on: Boolean) = edit { all ->
@@ -199,6 +245,9 @@ class PlaylistStore @Inject constructor(
     private fun readOrder(json: String?): Map<String, String> =
         json?.let { runCatching { orderAdapter.fromJson(it) }.getOrNull() }.orEmpty()
 
+    private fun readRuns(json: String?): Map<String, PlaylistRun> =
+        json?.let { runCatching { runsAdapter.fromJson(it) }.getOrNull() }.orEmpty()
+
     private companion object {
         const val FEATURE = "playlists"
         val MIRROR=stringPreferencesKey("cloud_marker")
@@ -206,6 +255,7 @@ class PlaylistStore @Inject constructor(
         val UNREADABLE: Preferences.Key<String> = stringPreferencesKey("playlists_unreadable")
         val HISTORY: Preferences.Key<String> = stringPreferencesKey("watched")
         val ORDER: Preferences.Key<String> = stringPreferencesKey("order")
+        val RUNS: Preferences.Key<String> = stringPreferencesKey("line")
         val REFUSED: Preferences.Key<Set<String>> = stringSetPreferencesKey("extras_refused")
     }
 }

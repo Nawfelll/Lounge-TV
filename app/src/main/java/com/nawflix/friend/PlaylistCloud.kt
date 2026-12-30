@@ -25,7 +25,12 @@ internal fun mergeLists(base:JsonArray,local:JsonArray,remote:JsonArray):JsonArr
         val before=index(old)
         val a=index(left)
         val b=index(right)
-        return (a.keys+b.keys).mapNotNull{key->
+        // The order comes from the screen that changed it. When both did, a move made here wins.
+        val first=before.keys.toList()
+        val untouched=a.keys.toList()==first
+        val moved=a.keys.filter{it in before}!=first.filter{it in a}
+        val order=if(untouched || b.keys.toList()!=first && !moved)b.keys+a.keys else a.keys+b.keys
+        return order.mapNotNull{key->
             val original=before[key]
             val l=a[key]
             val r=b[key]
@@ -69,11 +74,16 @@ internal fun mergeLists(base:JsonArray,local:JsonArray,remote:JsonArray):JsonArr
     })
 }
 
-private fun canonicalLists(raw:String)=JsonArray(Json.parseToJsonElement(raw).jsonArray.map{value->
+private fun JsonObject.isOrdered()=this["ordered"]==JsonPrimitive(true)
+
+private fun canonicalLists(raw:String)=canonicalLists(Json.parseToJsonElement(raw).jsonArray)
+private fun canonicalLists(lists:JsonArray)=JsonArray(lists.map{value->
     val list=value.jsonObject
     buildJsonObject{
         put("id",list.getValue("id"));put("name",list.getValue("name"))
         put("discovery",list["discovery"]?:JsonPrimitive(false))
+        // Only written when true: versions up to 3.0.8 do not know it.
+        if(list.isOrdered())put("ordered",true)
         put("items",JsonArray(list["items"]?.jsonArray.orEmpty().map{entry->
             val row=entry.jsonObject
             buildJsonObject{
@@ -90,11 +100,16 @@ internal suspend fun mirrorLists(snapshot:ListCopy,call:suspend (String,JsonObje
     val last=snapshot.marker?.let{Json.parseToJsonElement(it).jsonObject}
     val owner=last?.str("owner").orEmpty()
     val base=last?.str("revision")?.toLongOrNull()?:0L
-    val known=last?.get("lists")?.jsonArray?:JsonArray(emptyList())
+    val known=canonicalLists(last?.get("lists")?.jsonArray?:JsonArray(emptyList()))
     val response=call("f-lists"){put("owner",owner);put("base",base)}
     val identity=response.str("owner").also{require(it.length==64)}
     var revision=response.str("revision").toLong()
-    val remote=response["lists"]?.jsonArray?:known.also{check(owner==identity && base==revision)}
+    val served=response["lists"]?.jsonArray?.let(::canonicalLists)?:known.also{check(owner==identity && base==revision)}
+    // An older version drops the mark of a saga when it saves: it is put back here, without answering it.
+    val sagas=if(owner.isNotBlank() && owner!=identity)emptySet() else (known+local).map{it.jsonObject}.filter{it.isOrdered()}.map{it.str("id")}.toSet()
+    val remote=canonicalLists(JsonArray(served.map{list->
+        if(list.jsonObject.str("id") in sagas)JsonObject(list.jsonObject+("ordered" to JsonPrimitive(true))) else list
+    }))
     // Never push a previous account's lists into a newly linked account.
     val combined=when{
         owner.isNotBlank() && owner!=identity-> remote

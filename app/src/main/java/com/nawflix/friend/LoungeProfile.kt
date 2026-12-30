@@ -77,6 +77,9 @@ internal fun LoungeTabs(current:String,info:JsonObject,party:(()->Unit)?,open:(S
                         BasicText(title,maxLines=1,softWrap=false,style=TextStyle(
                             fontFamily=MaterialTheme.typography.titleLarge.fontFamily,fontSize=textSize.sp,
                             fontWeight=if(chosen)FontWeight.Bold else FontWeight.Medium,letterSpacing=(-.3).sp,color=tint))
+                        val asks=info.str("groupAsks").toIntOrNull()?:0
+                        if(title=="Groupes" && asks>0)Box(Modifier.semantics(mergeDescendants=true){contentDescription="$asks demandes à traiter"}
+                            .background(pink,CircleShape).padding(horizontal=7.dp,vertical=1.dp)){Short(asks.toString(),12,night)}
                     }
                     Spacer(Modifier.fillMaxWidth(width).height(3.dp).background(if(chosen)pink else muted,CircleShape))
                 }

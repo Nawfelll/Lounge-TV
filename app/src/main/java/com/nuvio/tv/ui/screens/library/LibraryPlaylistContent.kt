@@ -26,7 +26,9 @@ import androidx.compose.material.icons.Icons
 import androidx.compose.material.icons.filled.Add
 import androidx.compose.material.icons.filled.Check
 import androidx.compose.material.icons.filled.PlayArrow
+import androidx.compose.material.icons.filled.Replay
 import androidx.compose.material.icons.filled.Shuffle
+import androidx.compose.material.icons.filled.SkipNext
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
@@ -55,6 +57,8 @@ import androidx.tv.material3.MaterialTheme
 import androidx.tv.material3.Text
 import coil3.compose.AsyncImage
 import com.nuvio.tv.R
+import com.nuvio.tv.core.playlist.ChannelMode
+import com.nuvio.tv.core.playlist.LineStep
 import com.nuvio.tv.core.playlist.toExtraItem
 import com.nuvio.tv.domain.model.ContentType
 import com.nuvio.tv.domain.model.MetaPreview
@@ -68,6 +72,7 @@ import com.nuvio.tv.ui.components.NuvioDialog
 import com.nuvio.tv.ui.components.PosterCardStyle
 import com.nuvio.tv.ui.components.playlist.PlaylistDialogButton
 import com.nuvio.tv.ui.components.playlist.PlaylistNameDialog
+import com.nuvio.tv.ui.components.playlist.PlaylistStanding
 import com.nuvio.tv.ui.components.playlist.PlaylistsViewModel
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
@@ -111,9 +116,13 @@ internal fun LazyGridScope.libraryPlaylistContent(
     focusRequester: FocusRequester,
     lastOpenId: String?,
     onOpen: (String) -> Unit,
-    onStart: (id: String, inOrder: Boolean) -> Unit,
+    onStart: (id: String, mode: ChannelMode) -> Unit,
     onDialog: (PlaylistDialog) -> Unit,
     extras: List<MetaPreview>,
+    /** Null while it is being worked out. */
+    standing: PlaylistStanding?,
+    onSkip: (id: String, step: LineStep) -> Unit,
+    onStartOver: (id: String) -> Unit,
     onDiscovery: (id: String, on: Boolean) -> Unit
 ) {
     if (open == null) {
@@ -166,11 +175,14 @@ internal fun LazyGridScope.libraryPlaylistContent(
     item(key = "playlist_header", span = { GridItemSpan(maxLineSpan) }) {
         PlaylistHeader(
             playlist = open,
-            count = remember(playlists, open.id) { playlists.titlesOf(open.id).size },
+            titles = remember(playlists, open.id) { playlists.titlesOf(open.id) },
+            standing = standing,
             starting = starting,
             canAddPlaylist = remember(playlists, open.id) { playlists.any { !playlists.wouldLoop(open.id, it.id) } },
             focusRequester = focusRequester,
-            onStart = { inOrder -> onStart(open.id, inOrder) },
+            onStart = { mode -> onStart(open.id, mode) },
+            onSkip = { onSkip(open.id, it) },
+            onStartOver = { onStartOver(open.id) },
             onDialog = onDialog,
             onDiscovery = { onDiscovery(open.id, !open.discovery) }
         )
@@ -214,14 +226,27 @@ internal fun LazyGridScope.libraryPlaylistContent(
 @Composable
 private fun PlaylistHeader(
     playlist: Playlist,
-    count: Int,
+    titles: List<PlaylistItem>,
+    standing: PlaylistStanding?,
     starting: Boolean,
     canAddPlaylist: Boolean,
     focusRequester: FocusRequester,
-    onStart: (inOrder: Boolean) -> Unit,
+    onStart: (mode: ChannelMode) -> Unit,
+    onSkip: (LineStep) -> Unit,
+    onStartOver: () -> Unit,
     onDialog: (PlaylistDialog) -> Unit,
     onDiscovery: () -> Unit
 ) {
+    val count = titles.size
+    val step = standing?.step
+    val finished = count > 0 && standing != null && step == null
+    val begun = step != null && step.title.key != titles.firstOrNull()?.key
+    // The button that had the focus is gone once the last title is skipped.
+    var skipped by remember(playlist.id) { mutableStateOf(false) }
+    LaunchedEffect(finished) {
+        if (finished && skipped) runCatching { focusRequester.requestFocus() }
+        skipped = false
+    }
     val colors = ButtonDefaults.colors(
         containerColor = NuvioTheme.colors.BackgroundCard,
         contentColor = NuvioTheme.colors.TextPrimary
@@ -237,7 +262,11 @@ private fun PlaylistHeader(
         )
         Text(
             text = if (count == 0) stringResource(R.string.playlist_no_title)
-            else stringResource(R.string.playlist_channel_hint, titleCount(count)),
+            else if (finished) stringResource(R.string.playlist_finished, titleCount(count))
+            else if (step != null) stringResource(R.string.playlist_up_next, titleCount(count), step.label())
+            else titleCount(count),
+            maxLines = 1,
+            overflow = TextOverflow.Ellipsis,
             style = MaterialTheme.typography.bodyMedium,
             color = NuvioTheme.colors.TextSecondary
         )
@@ -246,26 +275,65 @@ private fun PlaylistHeader(
             verticalArrangement = Arrangement.spacedBy(NuvioTheme.spacing.md)
         ) {
             Button(
-                onClick = { if (!starting && count > 0) onStart(false) },
+                onClick = {
+                    if (finished) onStartOver() else if (!starting && count > 0) onStart(ChannelMode.LINE)
+                },
                 modifier = Modifier.focusRequester(focusRequester),
                 colors = colors
             ) {
-                Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+                Icon(
+                    if (finished) Icons.Default.Replay else Icons.Default.PlayArrow,
+                    contentDescription = null,
+                    modifier = Modifier.size(20.dp)
+                )
                 Text(
-                    text = stringResource(if (starting) R.string.playlist_starting else R.string.playlist_start),
+                    text = stringResource(
+                        when {
+                            finished -> R.string.playlist_start_over
+                            starting -> R.string.playlist_starting
+                            else -> R.string.playlist_play
+                        }
+                    ),
                     modifier = Modifier.padding(start = NuvioTheme.spacing.sm)
                 )
             }
-            Button(onClick = { if (!starting && count > 0) onStart(true) }, colors = colors) {
-                Icon(Icons.Default.PlayArrow, contentDescription = null, modifier = Modifier.size(20.dp))
-                Text(stringResource(R.string.playlist_start_in_order), modifier = Modifier.padding(start = NuvioTheme.spacing.sm))
+            if (step != null) {
+                Button(onClick = { skipped = true; onSkip(step) }, colors = colors) {
+                    Icon(Icons.Default.SkipNext, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.playlist_skip), modifier = Modifier.padding(start = NuvioTheme.spacing.sm))
+                }
+            }
+            if (begun) {
+                Button(
+                    onClick = {
+                        // This button goes away: the focus moves first.
+                        runCatching { focusRequester.requestFocus() }
+                        onStartOver()
+                    },
+                    colors = colors
+                ) {
+                    Icon(Icons.Default.Replay, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.playlist_start_over), modifier = Modifier.padding(start = NuvioTheme.spacing.sm))
+                }
+            }
+            if (playlist.ordered != true) {
+                Button(onClick = { if (!starting && count > 0) onStart(ChannelMode.RANDOM) }, colors = colors) {
+                    Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+                    Text(stringResource(R.string.playlist_start), modifier = Modifier.padding(start = NuvioTheme.spacing.sm))
+                }
+                if (count > 1 && titles.any { it.isSeries }) {
+                    Button(onClick = { if (!starting) onStart(ChannelMode.MIXED) }, colors = colors) {
+                        Icon(Icons.Default.Shuffle, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Text(stringResource(R.string.playlist_start_mixed), modifier = Modifier.padding(start = NuvioTheme.spacing.sm))
+                    }
+                }
             }
             if (playlist.items.any { it.isSeries }) {
                 Button(onClick = { onDialog(PlaylistDialog.Seasons(playlist.id)) }, colors = colors) {
                     Text(stringResource(R.string.playlist_seasons))
                 }
             }
-            Button(onClick = onDiscovery, colors = colors) {
+            if (playlist.ordered != true) Button(onClick = onDiscovery, colors = colors) {
                 Text(stringResource(if (playlist.discovery) R.string.playlist_discovery_on else R.string.playlist_discovery_off))
             }
             if (canAddPlaylist) {
@@ -282,6 +350,10 @@ private fun PlaylistHeader(
         }
     }
 }
+
+/** "Alien", or "Les Simpson, S2 E5". */
+private fun LineStep.label(): String =
+    pick?.episode?.let { "${title.name}, S${pick.season} E$it" } ?: title.name
 
 @Composable
 private fun titleCount(count: Int): String = pluralStringResource(R.plurals.playlist_title_count, count, count)
@@ -412,30 +484,48 @@ internal fun LibraryPlaylistDialogs(
                 }
             )
         }
-        is PlaylistDialog.Item -> ChoiceDialog(title = dialog.item.name, onDismiss = onDismiss) { firstFocus ->
-            PlaylistDialogButton(
-                text = stringResource(
-                    if (dialog.item.isPlaylist) R.string.playlist_open else R.string.cw_action_go_to_details
-                ),
-                onClick = {
-                    onDismiss()
-                    if (dialog.item.isPlaylist) onOpenPlaylist(dialog.item.id) else onOpenTitle(dialog.item)
-                },
-                modifier = Modifier.focusRequester(firstFocus)
-            )
-            if (dialog.item.isSeries) {
+        is PlaylistDialog.Item -> {
+            val order = playlists.firstOrNull { it.id == dialog.playlistId }?.items.orEmpty()
+            val rank = order.indexOfFirst { it.key == dialog.item.key } + 1
+            ChoiceDialog(
+                title = dialog.item.name,
+                subtitle = if (rank > 0) stringResource(R.string.playlist_position, rank, order.size) else null,
+                onDismiss = onDismiss
+            ) { firstFocus ->
                 PlaylistDialogButton(
-                    text = stringResource(R.string.playlist_seasons),
-                    onClick = { onDialog(PlaylistDialog.Seasons(dialog.playlistId, dialog.item.key)) }
+                    text = stringResource(
+                        if (dialog.item.isPlaylist) R.string.playlist_open else R.string.cw_action_go_to_details
+                    ),
+                    onClick = {
+                        onDismiss()
+                        if (dialog.item.isPlaylist) onOpenPlaylist(dialog.item.id) else onOpenTitle(dialog.item)
+                    },
+                    modifier = Modifier.focusRequester(firstFocus)
+                )
+                if (order.size > 1) {
+                    PlaylistDialogButton(
+                        text = stringResource(R.string.playlist_move_earlier),
+                        onClick = { viewModel.move(dialog.playlistId, dialog.item.key, -1) }
+                    )
+                    PlaylistDialogButton(
+                        text = stringResource(R.string.playlist_move_later),
+                        onClick = { viewModel.move(dialog.playlistId, dialog.item.key, 1) }
+                    )
+                }
+                if (dialog.item.isSeries) {
+                    PlaylistDialogButton(
+                        text = stringResource(R.string.playlist_seasons),
+                        onClick = { onDialog(PlaylistDialog.Seasons(dialog.playlistId, dialog.item.key)) }
+                    )
+                }
+                PlaylistDialogButton(
+                    text = stringResource(R.string.playlist_remove_item),
+                    onClick = {
+                        viewModel.toggle(dialog.playlistId, dialog.item)
+                        onDismiss()
+                    }
                 )
             }
-            PlaylistDialogButton(
-                text = stringResource(R.string.playlist_remove_item),
-                onClick = {
-                    viewModel.toggle(dialog.playlistId, dialog.item)
-                    onDismiss()
-                }
-            )
         }
         is PlaylistDialog.Extra -> ChoiceDialog(title = dialog.preview.name, onDismiss = onDismiss) { firstFocus ->
             PlaylistDialogButton(

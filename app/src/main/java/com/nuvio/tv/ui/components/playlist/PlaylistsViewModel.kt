@@ -2,6 +2,7 @@ package com.nuvio.tv.ui.components.playlist
 
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.viewModelScope
+import com.nuvio.tv.core.playlist.LineStep
 import com.nuvio.tv.core.playlist.PlaylistChannel
 import com.nuvio.tv.core.playlist.PlaylistExtras
 import com.nuvio.tv.core.playlist.toExtraItem
@@ -15,6 +16,7 @@ import kotlinx.coroutines.Job
 import kotlinx.coroutines.flow.MutableStateFlow
 import kotlinx.coroutines.flow.SharingStarted
 import kotlinx.coroutines.flow.asStateFlow
+import kotlinx.coroutines.flow.collectLatest
 import kotlinx.coroutines.flow.StateFlow
 import kotlinx.coroutines.flow.combine
 import kotlinx.coroutines.flow.stateIn
@@ -22,6 +24,9 @@ import kotlinx.coroutines.launch
 import javax.inject.Inject
 
 data class PlaylistCardSize(val widthDp: Int = 126, val cornerRadiusDp: Int = 12)
+
+/** Where the open playlist stands: what comes next, or null when everything in it was seen. */
+data class PlaylistStanding(val playlistId: String, val step: LineStep?)
 
 @HiltViewModel
 class PlaylistsViewModel @Inject constructor(
@@ -72,6 +77,31 @@ class PlaylistsViewModel @Inject constructor(
         extrasJob?.cancel()
         _extras.value = emptyList()
         if (playlistId != null) extrasJob = viewModelScope.launch { _extras.value = extrasSource.suggest(playlistId) }
+    }
+
+    /** Null while it is being worked out, which takes a moment: the pages of the series are read. */
+    private val _standing = MutableStateFlow<PlaylistStanding?>(null)
+    val standing: StateFlow<PlaylistStanding?> = _standing.asStateFlow()
+    private var standingJob: Job? = null
+
+    fun followStanding(playlistId: String?) {
+        standingJob?.cancel()
+        if (_standing.value?.playlistId != playlistId) _standing.value = null
+        if (playlistId != null) standingJob = viewModelScope.launch {
+            store.lineChanges.collectLatest { _standing.value = PlaylistStanding(playlistId, channel.upcoming(playlistId)) }
+        }
+    }
+
+    fun skip(playlistId: String, step: LineStep) {
+        viewModelScope.launch { channel.skip(playlistId, step) }
+    }
+
+    fun startOver(playlistId: String) {
+        viewModelScope.launch { store.startOver(playlistId) }
+    }
+
+    fun move(id: String, itemKey: String, by: Int) {
+        viewModelScope.launch { store.move(id, itemKey, by) }
     }
 
     fun addExtra(playlistId: String, preview: MetaPreview) {

@@ -25,18 +25,30 @@ import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.unit.dp
 import androidx.hilt.navigation.compose.hiltViewModel
 import com.nuvio.tv.R
+import com.nuvio.tv.core.playlist.ChannelMode
+import com.nuvio.tv.core.playlist.LineStop
 import com.nuvio.tv.ui.components.PosterCardDefaults
 import com.nuvio.tv.ui.components.playlist.PlaylistsViewModel
 import com.nuvio.tv.ui.screens.detail.requestFocusAfterFrames
 import com.nuvio.tv.ui.theme.NuvioTheme
 import kotlinx.coroutines.launch
 
+/** Whether the playlist started and, if not, why its list stops here. */
+data class PlaylistStart(val started: Boolean, val stop: LineStop? = null)
+
+/** What to tell the user when a playlist stops. */
+fun LineStop?.message(context: android.content.Context): String = when (this) {
+    null -> context.getString(R.string.playlist_nothing_to_play)
+    LineStop.Finished -> context.getString(R.string.playlist_finished_message)
+    is LineStop.Unplayable -> context.getString(R.string.playlist_unplayable, name)
+}
+
 /** The Playlists tab: home-made TV channels, then the inside of the one that is open. */
 @Composable
 fun PlaylistsScreen(
     onNavigateToDetail: (String, String, String?) -> Unit,
-    /** Starts a playlist as a channel; false when nothing in it can be played. */
-    onPlay: suspend (id: String, inOrder: Boolean) -> Boolean,
+    /** Starts a playlist as a channel. */
+    onPlay: suspend (id: String, mode: ChannelMode) -> PlaylistStart,
     viewModel: PlaylistsViewModel = hiltViewModel()
 ) {
     // Nothing to draw until the first read from disk, which takes a few milliseconds.
@@ -62,6 +74,8 @@ fun PlaylistsScreen(
     val extras by viewModel.extras.collectAsState()
     // Loaded when the playlist opens: adding or refusing a title only removes its card.
     LaunchedEffect(open?.id) { viewModel.loadExtras(open?.id) }
+    val standing by viewModel.standing.collectAsState()
+    LaunchedEffect(open?.id) { viewModel.followStanding(open?.id) }
 
     BackHandler(enabled = open != null) { openId = null }
     LaunchedEffect(open?.id) {
@@ -94,16 +108,19 @@ fun PlaylistsScreen(
             focusRequester = focusRequester,
             lastOpenId = lastOpenId,
             onOpen = { openId = it },
-            onStart = { id, inOrder ->
+            onStart = { id, mode ->
                 starting = true
                 scope.launch {
-                    val started = onPlay(id, inOrder)
+                    val result = onPlay(id, mode)
                     starting = false
-                    if (!started) Toast.makeText(context, R.string.playlist_nothing_to_play, Toast.LENGTH_LONG).show()
+                    if (!result.started) Toast.makeText(context, result.stop.message(context), Toast.LENGTH_LONG).show()
                 }
             },
             onDialog = { dialog = it },
             extras = extras,
+            standing = standing?.takeIf { it.playlistId == open?.id },
+            onSkip = viewModel::skip,
+            onStartOver = viewModel::startOver,
             onDiscovery = viewModel::setDiscovery
         )
     }

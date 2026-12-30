@@ -164,6 +164,10 @@ class PlayerViewModel @Inject constructor(
     val isChannel: Boolean
         get() = controller.channel != null
 
+    /** False for regular watching, the list of a playlist included. */
+    val leavesNoTrace: Boolean
+        get() = controller.leavesNoTrace
+
     init {
         controller.bindParty()
     }

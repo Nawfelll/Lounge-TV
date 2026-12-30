@@ -114,11 +114,17 @@ class PlayerRuntimeController(
     internal val seriesPlaces: com.nuvio.tv.core.playlist.SeriesPlaces
 ) {
     /**
-     * Set when a playlist is on like a TV channel: always from the start, no next episode of the
-     * same series, and nothing written to the watch history or sent to trackers.
+     * Set when a playlist is on like a TV channel: no next episode of the same series, the channel
+     * says what follows.
      */
     internal val channel: com.nuvio.tv.core.playlist.PlaylistChannel? =
         playlistChannel.takeIf { it.isShowing(savedStateHandle.get<String>("videoId")) }
+
+    /**
+     * At random a channel always starts from the beginning, and writes nothing to the watch history or
+     * the trackers. Following the list of a playlist is regular watching.
+     */
+    internal val leavesNoTrace: Boolean = channel != null && !playlistChannel.followsList
 
     /** Resolved once so every `context.getString(...)` here follows the app language. */
     internal val context: Context = context.withAppLocale()

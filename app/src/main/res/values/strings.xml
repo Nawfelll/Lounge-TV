@@ -2158,7 +2158,18 @@
     <string name="playlist_held_two">In %1$s and %2$s</string>
     <string name="playlist_held_many">In %1$d playlists</string>
     <string name="playlist_start">Shuffle</string>
-    <string name="playlist_start_in_order">Play in order</string>
+    <string name="playlist_play">Play</string>
+    <string name="playlist_skip">Skip</string>
+    <string name="playlist_start_over">Start over</string>
+    <string name="playlist_start_mixed">Alternate series</string>
+    <string name="playlist_up_next">%1$s · up next: %2$s</string>
+    <string name="playlist_finished">%1$s · finished</string>
+    <string name="playlist_finished_message">Playlist finished.</string>
+    <string name="playlist_unplayable">“%1$s” won’t play right now. Try again, or choose Skip in the playlist.</string>
+    <string name="playlist_position">Number %1$d of %2$d</string>
+    <string name="playlist_move_earlier">Move earlier</string>
+    <string name="playlist_move_later">Move later</string>
+    <string name="playlist_next_in_list">Next in the playlist</string>
     <string name="playlist_seasons">Change seasons</string>
     <string name="playlist_seasons_all">Tick all</string>
     <string name="playlist_seasons_none">Untick all</string>
@@ -2183,7 +2194,6 @@
     <string name="playlist_delete_title">Delete “%1$s”?</string>
     <string name="playlist_delete_message">The films and series in it stay in Lounge.</string>
     <string name="playlist_empty_hint">Make your own TV channel: put films and series in a playlist, launch it, and episodes play one after another.</string>
-    <string name="playlist_channel_hint">%1$s · one episode after another, like on TV</string>
     <string name="playlist_no_title">Empty for now. Open a film or a series and choose “Add to a playlist”.</string>
     <string name="playlist_nothing_to_play">Nothing to play in this playlist right now.</string>
     <string name="playlist_receive_title">Receive playlists from %1$s?</string>

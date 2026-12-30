@@ -77,10 +77,10 @@ class SeriesPlaces @Inject constructor(
 ) {
     fun observe(type: String, id: String): Flow<SeriesPlace?> = store.observePlace(titleKey(type, id))
 
-    /** Null when nothing of the series was watched yet. */
-    suspend fun placeOf(type: String, id: String, videos: List<Video>): SeriesPlace? {
+    /** Null when nothing of the series was watched yet. With [since], what was watched before no longer counts. */
+    suspend fun placeOf(type: String, id: String, videos: List<Video>, since: Long = 0L): SeriesPlace? {
         val titleKey = titleKey(type, id)
-        val saved = store.place(titleKey)
+        val saved = PlaylistLine.placeSince(store.place(titleKey), since)
         val place = SeriesOrder.catchUp(SeriesOrder.episodes(videos), saved, watchedDates(id))
         if (place != null && place != saved) store.savePlace(titleKey, place)
         return place
